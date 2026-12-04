@@ -13,4 +13,6 @@ Open `index.html` in a browser, or serve the folder (for example `python3 -m htt
 - **Extras:** 8 hats (cap, beanie, top hat, cowboy, wizard, crown, beret, party), 22 accessories you can combine (glasses, sunglasses, eye patch, face mask, earrings, nose ring, necklace, scarf, bow tie, tie, headphones, headband, flower, cat ears, horns, halo, backpack, cape, wings, watch, bracelets, belt), a metal colour, and a held item (sword, wand, coffee, balloon, shield, book, phone, ice cream)
 - **Scene:** 9 poses (several animated), 7 backdrops and 4 lighting setups
 
-You can also randomise, undo, reset, take a snapshot, start from one of 4 sample characters, save characters in the browser, and copy or paste a character as JSON text.
+You can download your character as a picture (PNG), a 3D model (GLB, in a .zip), a character file (JSON), or all three together. The 3D model opens in Blender, Windows 3D Viewer and game engines.
+
+You can also randomise, undo, reset, take a snapshot, start from one of 4 sample characters, save characters in the browser, and copy, paste or open a character as JSON.

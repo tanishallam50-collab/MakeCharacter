@@ -75,6 +75,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .shot{position:fixed;inset:0;background:rgba(10,12,30,.8);display:none;place-items:center;z-index:8;padding:20px}
 .shot.on{display:grid}
 .shot div{background:var(--bg);border-radius:16px;padding:16px;max-width:min(560px,100%);text-align:center}
+.dlc{text-align:left!important;display:grid;gap:8px;width:min(440px,100%)}
+.dlc h2{margin:0 0 4px}
+.opt{display:grid;gap:2px;text-align:left;padding:12px 14px;min-height:56px;border-radius:12px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:15px Inter,sans-serif;cursor:pointer}
+.opt span{font-size:13px;color:var(--soft)}
+.opt:hover{border-color:var(--acc)}
+.opt[disabled]{opacity:.5;cursor:progress}
+.dlc .btn{justify-self:end}
 .shot img{max-width:100%;max-height:65vh;border-radius:10px;display:block;margin:0 auto 10px}
 @media(max-width:760px){
 body{overflow:auto}
@@ -99,6 +106,7 @@ body{overflow:auto}
       <button id="spin" aria-pressed="false">Turntable</button>
       <button id="front">Face front</button>
       <button id="snap">Snapshot</button>
+      <button id="dl">Download</button>
     </div>
   </div>
   <aside class="panel" aria-label="Character options">
@@ -115,9 +123,16 @@ body{overflow:auto}
   </aside>
 </div>
 <div class="shot" id="shot" role="dialog" aria-label="Snapshot"><div><img id="shotImg" alt="Snapshot of your character"><p class="note">Right-click or long-press the picture to save it.</p><button class="btn" id="shotClose">Close</button></div></div>
+<div class="shot" id="dlBox" role="dialog" aria-label="Download your character"><div class="dlc"><h2>Download your character</h2>
+  <button class="opt" data-dl="png"><b>Picture</b><span>PNG image of the current view</span></button>
+  <button class="opt" data-dl="glb"><b>3D model</b><span>GLB file in a .zip, opens in Blender, Windows 3D Viewer, game engines</span></button>
+  <button class="opt" data-dl="json"><b>Character file</b><span>JSON you can load back in on the Saved tab</span></button>
+  <button class="opt" data-dl="pack"><b>Everything</b><span>All three in one .zip</span></button>
+  <button class="btn" id="dlClose">Close</button></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/exporters/GLTFExporter.js"></script>
 <script>
 {
 /* ---------- data ---------- */
@@ -204,7 +219,7 @@ function savesHTML(){
   ${list.length?`<ul class="saves">${list.map((s,i)=>`<li><span>${esc(s.name||'Unnamed')}</span><button class="btn" data-load="${i}">Load</button><button class="btn" data-del="${i}" aria-label="Delete ${esc(s.name)}">Delete</button></li>`).join('')}</ul>`:`<p class="note">Nothing saved yet. Saved characters stay in this browser.</p>`}
   <h2>Share as text</h2><p class="note">Copy puts the character sheet on your clipboard. Paste one here to load it.</p>
   <textarea id="imp" aria-label="Character sheet text" placeholder='{"name":"…"}'></textarea>
-  <button type="button" class="btn" id="impGo" style="margin-top:8px">Load from text</button>`;
+  <div class="file" style="margin-top:8px"><button type="button" class="btn" id="impGo">Load from text</button><label>Open character file<input type="file" id="impFile" accept=".json,application/json"></label></div>`;
 }
 function render(){
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));
@@ -258,6 +273,7 @@ $('ctl').addEventListener('input',e=>{
 });
 $('ctl').addEventListener('change',e=>{
   const t=e.target;
+  if(t.id==='impFile'&&t.files[0]){t.files[0].text().then(x=>{try{const o=JSON.parse(x);if(!o||typeof o!=='object')throw 0;load(o);toast('Character loaded')}catch(e){toast('That file is not a character file')}});return}
   if(t.id==='i-file'&&t.files[0]){
     const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{
       const m=Math.min(1,512/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*m);cv.height=Math.round(im.height*m);
@@ -408,7 +424,6 @@ else{
     if(ch>.05){const b=mesh(sph(br,24,16),crop?skin:slvM,[0,1.08,front-br*.62]);b.scale.set(1.25,1,1);ub.add(b)}
     if(mu>.4){for(const sd of [-1,1]){const p=mesh(sph(.065*(mu+.3),20,14),slvM,[sd*.065*sh,1.33,front-.04]);p.scale.set(1.2,.8,.6);ub.add(p)}}
     if(st.top==='Hoodie'){const hood=mesh(new T.TorusGeometry(.09,.045,12,24),slvM,[0,1.47,-.05]);hood.rotation.x=Math.PI/2.4;ub.add(hood);
-      ub.add(mesh(new T.BoxGeometry(.2*w,.08,.02),M(shade(st.topColor,-.06),.9),[0,1.0,front+bellyZ*.6+.005]));
       for(const sd of [-1,1])ub.add(mesh(new T.CylinderGeometry(.004,.004,.12,6),fab,[sd*.03,1.36,front+.01]))}
     if(st.top==='Jacket'){ub.add(mesh(new T.BoxGeometry(.1*w,.4,.02),fab,[0,1.24,front-.005]));
       for(const sd of [-1,1]){const l=mesh(new T.BoxGeometry(.045,.16,.015),topM,[sd*.05,1.38,front+.004]);l.rotation.z=sd*.35;ub.add(l)}
@@ -612,14 +627,54 @@ else{
   }
   $('spin').onclick=e=>{orbit.autoRotate=!orbit.autoRotate;e.currentTarget.setAttribute('aria-pressed',orbit.autoRotate)};
   $('front').onclick=()=>{const d=cam.position.distanceTo(orbit.target);cam.position.set(0,1.1,d);orbit.autoRotate=false;$('spin').setAttribute('aria-pressed','false')};
-  $('snap').onclick=()=>{ren.render(scene,cam);const c=document.createElement('canvas');c.width=ren.domElement.width;c.height=ren.domElement.height;const g=c.getContext('2d');
-    const b=BGS[st.bg]||[getComputedStyle(document.body).getPropertyValue('--wallA')||'#c9d2ff','#8e9ef7'];
-    const gr=g.createRadialGradient(c.width/2,c.height*.38,0,c.width/2,c.height*.38,c.height*.8);
-    const css=v=>{const x=document.createElement('canvas').getContext('2d');x.fillStyle='#8e9ef7';x.fillStyle=v.trim();return x.fillStyle};
-    const s=getComputedStyle(stage);gr.addColorStop(0,b[2]===undefined?css(s.getPropertyValue('--wallA')):b[0]);gr.addColorStop(1,b[2]===undefined?css(s.getPropertyValue('--wallB')):b[1]);
+  const cssCol=v=>{const d=document.createElement('i');d.style.color=`var(${v})`;stage.appendChild(d);const c=getComputedStyle(d).color;d.remove();return c};
+  function picture(){
+    ren.render(scene,cam);const c=document.createElement('canvas');c.width=ren.domElement.width;c.height=ren.domElement.height;const g=c.getContext('2d');
+    const b=BGS[st.bg],gr=g.createRadialGradient(c.width/2,c.height*.38,0,c.width/2,c.height*.38,Math.max(c.width,c.height)*.75);
+    gr.addColorStop(0,b?b[0]:cssCol('--wallA'));gr.addColorStop(1,b?b[1]:cssCol('--wallB'));
     g.fillStyle=gr;g.fillRect(0,0,c.width,c.height);g.drawImage(ren.domElement,0,0);
     g.fillStyle=getComputedStyle($('title')).color;g.font=`700 ${Math.round(c.height*.06)}px Outfit, Inter, sans-serif`;g.fillText(st.name||'Unnamed',c.width*.04,c.height*.1);
-    $('shotImg').src=c.toDataURL('image/png');$('shot').classList.add('on');$('shotClose').focus()};
+    return c;
+  }
+  $('snap').onclick=()=>{$('shotImg').src=picture().toDataURL('image/png');$('shot').classList.add('on');$('shotClose').focus()};
+  /* downloads: the artifact viewer's downloads capability, or a plain link when the page runs on its own */
+  const dlCap=window.claude?.use?window.claude.use('downloads').catch(()=>null):Promise.resolve(null);
+  async function saveFile(filename,blob){
+    const cap=await dlCap;
+    if(cap){try{await cap.save({filename,data:blob});toast(`Saved ${filename}`)}catch(e){const c=e&&e.code;toast(c==='declined'?'Download cancelled':c==='rate_limited'?'One moment, then try again':c==='host_unavailable'?'Open this page in a browser to download':'This view cannot download files')}return}
+    const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast(`Saved ${filename}`);
+  }
+  const CRC=new Uint32Array(256).map((_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;return c>>>0});
+  function zip(files){ /* store-only zip: [{name, bytes:Uint8Array}] */
+    const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+    for(const f of files){const nm=enc.encode(f.name),d=f.bytes;let c=0xFFFFFFFF;for(let i=0;i<d.length;i++)c=CRC[(c^d[i])&255]^(c>>>8);c=(c^0xFFFFFFFF)>>>0;
+      const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(8,0,true);h.setUint32(14,c,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);
+      parts.push(h.buffer,nm,d);
+      const e=new DataView(new ArrayBuffer(46));e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint32(16,c,true);e.setUint32(20,d.length,true);e.setUint32(24,d.length,true);e.setUint16(28,nm.length,true);e.setUint32(42,off,true);
+      cen.push(e.buffer,nm);off+=30+nm.length+d.length}
+    const cs=cen.reduce((a,x)=>a+x.byteLength,0),end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,cs,true);end.setUint32(16,off,true);
+    return new Blob([...parts,...cen,end.buffer],{type:'application/zip'});
+  }
+  const slug=()=>(st.name.trim()||'character').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').toLowerCase()||'character';
+  const sheet=()=>JSON.stringify(st,null,1);
+  const pngBytes=()=>new Promise(r=>picture().toBlob(b=>b.arrayBuffer().then(x=>r(new Uint8Array(x))),'image/png'));
+  function glbBytes(){return new Promise((res,rej)=>{if(!T.GLTFExporter)return rej(new Error('no exporter'));
+    new T.GLTFExporter().parse(fig,r=>res(new Uint8Array(r)),rej,{binary:true,onlyVisible:true})})}
+  async function download(kind){
+    const n=slug();
+    if(kind==='json')return saveFile(`${n}.json`,new Blob([sheet()],{type:'application/json'}));
+    if(kind==='png')return saveFile(`${n}.png`,new Blob([await pngBytes()],{type:'image/png'}));
+    const glb=await glbBytes(),readme=new TextEncoder().encode(`${st.name||'Character'}, made in Character Studio.\n\n${n}.glb is a 3D model (glTF binary). Open it in Blender (File > Import > glTF 2.0), Windows 3D Viewer, or any game engine.\n${kind==='pack'?`${n}.json loads back into Character Studio from the Saved tab.\n${n}.png is a picture of the character.\n`:''}`);
+    const files=[{name:`${n}.glb`,bytes:glb},{name:'README.txt',bytes:readme}];
+    if(kind==='pack')files.push({name:`${n}.json`,bytes:new TextEncoder().encode(sheet())},{name:`${n}.png`,bytes:await pngBytes()});
+    return saveFile(kind==='pack'?`${n}-everything.zip`:`${n}-3d-model.zip`,zip(files));
+  }
+  $('dl').onclick=()=>{$('dlBox').classList.add('on');$('dlBox').querySelector('.opt').focus()};
+  $('dlClose').onclick=()=>$('dlBox').classList.remove('on');
+  $('dlBox').onclick=async e=>{if(e.target===$('dlBox'))return $('dlBox').classList.remove('on');const b=e.target.closest('[data-dl]');if(!b)return;
+    const all=$('dlBox').querySelectorAll('.opt');all.forEach(x=>x.disabled=true);
+    try{await download(b.dataset.dl)}catch(err){toast('Could not build that file')}finally{all.forEach(x=>x.disabled=false)}};
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('dlBox').classList.remove('on');$('shot').classList.remove('on')}});
   const fit=()=>{const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;ren.setSize(w,h,false);cam.aspect=w/h;cam.fov=w/h<.8?44:32;cam.updateProjectionMatrix()};
   const ro=new ResizeObserver(fit);ro.observe(stage);fit();
   rebuild();
