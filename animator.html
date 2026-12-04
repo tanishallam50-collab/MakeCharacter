@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE plain and encouraging, for someone animating for the first time; joint names from the character's own point of view
+   IDEA a keyframe animation editor: free 3D view of the whole map on top, a timeline of joint tracks underneath, posing tools on the right
+   PICTURE the live map with characters, joint dots and a rotate/move handle; diamonds on the timeline mark each keyframe
+   COLOUR same family as Character Studio and the storyboard editor: ink, white panel, red-orange accent for the playhead and selection
+   TYPE Outfit 700 display + Inter text
+   LAYOUT laptop: view top-left, timeline bottom-left, 360px panel right; phone: view, timeline, panel stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10132a);--ink:light-dark(#151a33,#eef0ff);--soft:light-dark(#5b6283,#a9afd6);--line:light-dark(#dfe3f5,#2a3058);--chip:light-dark(#f1f3fd,#1b2046);--acc:#ff4b2b;--house:light-dark(#e9ecfb,#0a0c1d);--card:light-dark(#ffffff,#161a38);--row:light-dark(#f7f8fe,#13173a)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto minmax(0,1fr) 280px;height:100%}
+.bar{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line)}
+.bar a{color:var(--ink);font-weight:600;text-decoration:none;font-size:14px;border-bottom:2px solid var(--acc)}
+#title{flex:1 1 200px;font:700 clamp(20px,2.2vw,28px)/1.1 Outfit,Inter,sans-serif;letter-spacing:-.02em;border:1px solid transparent;background:none;color:var(--ink);padding:4px 6px;border-radius:8px}
+#title:hover,#title:focus{border-color:var(--line);background:var(--card)}
+button{font:600 14px Inter,sans-serif;color:var(--ink);cursor:pointer}
+.b{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.b:disabled{opacity:.45;cursor:default}
+.b[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.go{background:var(--acc);border-color:var(--acc);color:#fff}
+.view{position:relative;background:#000;min-height:0;overflow:hidden;touch-action:none}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#stage{position:absolute;pointer-events:none}
+.vtools{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;right:10px;pointer-events:none}
+.vtools>*{pointer-events:auto}
+.vtools .b{min-height:36px;background:color-mix(in srgb,var(--card) 92%,transparent);font-size:13px}
+.vtools .b[aria-pressed=true]{background:var(--ink)}
+.pair{display:flex;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.pair .b{border:0;border-radius:0}
+.hint{position:absolute;left:10px;bottom:10px;right:10px;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none}
+.bub{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#151a33;border-radius:16px;padding:7px 11px;max-width:44%;font:600 clamp(12px,1.3vw,16px)/1.3 Inter,sans-serif;box-shadow:0 2px 0 rgba(0,0,0,.15);white-space:pre-wrap}
+.bub b{display:block;font-size:11px;color:#5b6283}
+.bub::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-8px;border:9px solid transparent;border-top-color:#fff;border-bottom:0}
+.rec{position:absolute;right:12px;top:12px;background:#e0243a;color:#fff;font-weight:700;padding:4px 10px;border-radius:8px;display:none}
+.rec.on{display:block}
+.msg{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-weight:600;text-align:center;padding:16px}
+.helpcard{position:absolute;left:50%;top:56px;transform:translateX(-50%);width:min(440px,calc(100% - 20px));background:var(--bg);border-radius:14px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.35);display:none}
+.helpcard.on{display:block}
+.helpcard h2{margin:0 0 4px}
+.helpcard ol{margin:4px 0 10px;padding-left:20px}
+.helpcard li{margin:3px 0}
+/* timeline */
+.tl{display:grid;grid-template-rows:auto minmax(0,1fr);border-top:1px solid var(--line);min-height:0;background:var(--bg)}
+.tlbar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tlbar .b{min-height:36px;padding:0 10px}
+#tnow{font:600 14px Inter,sans-serif;font-variant-numeric:tabular-nums;min-width:120px;text-align:center}
+.tlbar .sp{flex:1}
+.tlbar small{color:var(--soft);font-size:12px}
+.tlb{overflow:auto;position:relative;overscroll-behavior:contain}
+.tg{position:relative;min-width:100%;user-select:none;-webkit-user-select:none;touch-action:none}
+.tr{display:flex;height:28px;border-bottom:1px solid var(--line)}
+.tr.act{background:var(--row)}
+.tr.joint .tt{background:repeating-linear-gradient(90deg,transparent 0,transparent var(--sec),color-mix(in srgb,var(--line) 70%,transparent) var(--sec),transparent calc(var(--sec) + 1px))}
+.tlab{position:sticky;left:0;z-index:4;width:170px;flex:none;background:var(--bg);border-right:1px solid var(--line);display:flex;align-items:center}
+.tr.act .tlab{background:var(--row)}
+.tlab button{border:0;background:none;width:100%;height:100%;text-align:left;padding:0 8px;font:500 13px Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.tr.act .tlab button{font-weight:700}
+.tr.joint .tlab button{padding-left:22px;color:var(--soft)}
+.tlab button[aria-current=true]{color:var(--acc);font-weight:700}
+.tt{position:relative;flex:1}
+.ruler{position:sticky;top:0;z-index:5;background:var(--bg);height:24px}
+.ruler .tlab{font-size:11px;color:var(--soft);padding-left:8px;z-index:6}
+.tick{position:absolute;bottom:0;width:1px;height:6px;background:var(--soft)}
+.tick.big{height:11px}
+.tick span{position:absolute;bottom:10px;left:3px;font-size:11px;color:var(--soft);white-space:nowrap}
+.key{position:absolute;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;transform:rotate(45deg);background:var(--soft);border:1px solid var(--bg);cursor:grab;z-index:1}
+.key::after{content:"";position:absolute;inset:-6px}
+.key.hold{transform:none;border-radius:2px}
+.key.sum{background:var(--ink);opacity:.55}
+.key.cam{background:#4a6cff}
+.key.on{background:var(--acc);opacity:1;z-index:2}
+#ph{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--acc);pointer-events:none;z-index:3}
+#ph::before{content:"";position:absolute;top:0;left:-5px;border:6px solid transparent;border-top:8px solid var(--acc)}
+#endShade{position:absolute;top:0;bottom:0;right:0;background:color-mix(in srgb,var(--line) 50%,transparent);pointer-events:none}
+/* panel */
+.panel{grid-column:2;grid-row:2/4;border-left:1px solid var(--line);overflow-y:auto;background:var(--bg)}
+.tabs{display:flex;gap:2px;padding:6px 12px 0;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2;overflow-x:auto}
+.tabs button{flex:none;min-height:44px;padding:0 12px;border:0;background:none;color:var(--soft);border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+#ed{padding:14px 18px 48px}
+h2{font:700 18px/1.2 Outfit,Inter,sans-serif;margin:18px 0 8px}
+h2:first-child{margin-top:0}
+h3{font:600 13px Inter,sans-serif;color:var(--soft);margin:14px 0 6px}
+.row{margin:0 0 10px}
+.lab{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--soft);margin-bottom:2px}
+.lab b{color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 auto;min-height:38px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--chip);font-weight:500}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input[type=text]{width:100%;font:16px Inter,sans-serif;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--chip);color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--acc);height:26px;margin:0}
+.note{font-size:13px;color:var(--soft);margin:6px 0 0}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.acts .b{min-height:38px}
+.bodymap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.bodymap button{min-height:36px;border-radius:10px;border:1px solid var(--line);background:var(--chip);font:500 12.5px Inter,sans-serif;padding:0 4px}
+.bodymap button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.bodymap button.has::after{content:" ◆";font-size:10px}
+.bodymap i{visibility:hidden}
+.selhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.selhead img{width:40px;height:50px;border-radius:8px;background:var(--chip);flex:none}
+.selhead b{font:700 17px Outfit,Inter,sans-serif;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.selhead small{color:var(--soft)}
+.box{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0}
+.sets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sets button{min-height:70px;border-radius:12px;border:2px solid var(--line);text-align:left;padding:8px 10px;display:grid;align-content:end;color:#fff;font:700 15px Outfit,Inter,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.sets button small{font:500 11.5px Inter,sans-serif}
+.sets button[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.cast{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}
+.cast li{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:6px 8px}
+.cast img{width:40px;height:50px;border-radius:8px;background:var(--chip);flex:none}
+.cast b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.klist{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.klist li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:4px 6px 4px 10px}
+.klist li.on{border-color:var(--acc)}
+.klist span{flex:1;font-variant-numeric:tabular-nums}
+.klist .b{min-height:34px;padding:0 10px}
+kbd{font:600 12px Inter,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:0 5px;background:var(--chip)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13px}
+.modal{position:fixed;inset:0;background:rgba(10,12,30,.6);display:none;place-items:center;z-index:9;padding:16px}
+.modal.on{display:grid}
+.sheet{background:var(--bg);border-radius:16px;width:min(640px,100%);max-height:min(86svh,760px);overflow-y:auto;padding:18px 20px}
+.sheet header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sheet h2{margin:0}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.pick button{border:1px solid var(--line);background:var(--chip);border-radius:12px;padding:8px;display:grid;justify-items:center;gap:4px;font-weight:600;min-height:44px}
+.pick img{width:80px;height:100px;border-radius:8px}
+.pick span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick small{color:var(--soft);font-weight:500;font-size:12px}
+.file{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer;position:relative}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.file:focus-within,button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10;max-width:90vw}
+.toast.on{opacity:1}
+@media(max-width:820px){
+body{overflow:auto}
+.app{display:block;height:auto}
+.view{height:58svh}
+.tl{height:300px}
+.panel{border-left:0;overflow:visible}
+.tlab{width:120px}
+}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <a href="index.html">Character Studio</a>
+    <a href="cutscene.html">Storyboard editor</a>
+    <input id="title" aria-label="Animation title" maxlength="60">
+    <button class="b" id="undo" disabled>Undo</button>
+    <button class="b" id="redo" disabled>Redo</button>
+  </div>
+  <div class="view" id="view">
+    <div class="msg" id="msg">Setting up the map…</div>
+    <div id="stage"><div id="bubs"></div></div>
+    <div class="vtools">
+      <div class="pair" role="group" aria-label="View"><button class="b" id="vFree" aria-pressed="true" title="Look around the whole map (V)">Free view</button><button class="b" id="vCam" aria-pressed="false" title="See what the movie camera sees (V)">Camera view</button></div>
+      <div class="pair" role="group" aria-label="Handle"><button class="b" id="mRot" aria-pressed="true" title="Bend the selected joint (R)">Rotate</button><button class="b" id="mMove" aria-pressed="false" title="Move the whole body (T)">Move</button></div>
+      <button class="b" id="focusBtn" title="Point the view at the selected character (F)">Focus</button>
+      <button class="b" id="gridBtn" aria-pressed="true">Grid</button>
+      <button class="b" id="helpBtn">How to</button>
+    </div>
+    <div class="hint" id="hint"></div>
+    <div class="helpcard" id="helpCard" role="dialog" aria-label="How to animate">
+      <h2>How to animate</h2>
+      <ol>
+        <li><b>Click a body part</b> (or one of the dots) to pick that joint.</li>
+        <li><b>Drag the coloured rings</b> to bend it. A keyframe ◆ appears on the timeline at the red line.</li>
+        <li><b>Move the red line</b> to a later time and pose the character again.</li>
+        <li><b>Press Play.</b> The character moves smoothly from one keyframe to the next.</li>
+      </ol>
+      <p class="note">Drag in empty space to look around, right-drag to slide, scroll to zoom. Pick <b>Whole body</b> and <b>Move</b> to walk a character somewhere.</p>
+      <div class="acts"><button class="b go" id="helpOk">Got it</button></div>
+    </div>
+    <div class="rec" id="recBadge">Recording</div>
+  </div>
+  <div class="tl" aria-label="Timeline">
+    <div class="tlbar">
+      <button class="b" id="toStart" title="Go to the start (Home)" aria-label="Go to the start">⏮</button>
+      <button class="b" id="prevKey" title="Previous keyframe (Shift+←)" aria-label="Previous keyframe">◆◀</button>
+      <button class="b go" id="play" title="Play or pause (Space)">▶ Play</button>
+      <button class="b" id="nextKey" title="Next keyframe (Shift+→)" aria-label="Next keyframe">▶◆</button>
+      <button class="b" id="loopBtn" aria-pressed="false" title="Play over and over">Loop</button>
+      <span id="tnow">0.00 s</span>
+      <span class="sp"></span>
+      <button class="b" id="addKey" title="Add a keyframe for the selected joint here (K)">+ Key</button>
+      <button class="b" id="delKey" title="Delete the selected keyframes (Delete)">Delete keys</button>
+    </div>
+    <div class="tlb" id="tlb"><div class="tg" id="tg"></div></div>
+  </div>
+  <aside class="panel" aria-label="Editor">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="ed"></div>
+  </aside>
+</div>
+<div class="modal" id="pickBox" role="dialog" aria-label="Add a character"><div class="sheet" id="pickSheet"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/TransformControls.js"></script>
+<script src="js/character.js"></script>
+<script src="js/sets.js"></script>
+<script>
+{
+const K=window.CharacterKit,S=window.SceneSets;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>$('toast').classList.remove('on'),2400)};
+const store=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
+const read=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
+if(!window.THREE||!THREE.OrbitControls||!THREE.TransformControls){$('msg').textContent='The 3D library could not load. Check your connection and reload.'}
+else{
+$('msg').remove();
+const T=THREE,DEG=Math.PI/180;
+
+/* ---------- animation data ----------
+   P = {v,title,set,len,cast:[{id,character}],tracks:{actorId:{track:[{t,v,e}]}},cam:[{t,p,l,e}]}
+   tracks: pos [x,y,z] (whole body position), rot / joints [x,y,z] radians (blended as rotations), expr (feeling), say (speech bubble text) */
+const JOINTS=['waist','head','lA','lE','rA','rE','lL','lK','rL','rK'];
+const ROWS=['pos','rot',...JOINTS,'expr','say'];
+// lA etc. sit on the character's own right side (they face the camera), so names follow the character
+const JN={root:'Whole body',pos:'Body: move',rot:'Body: turn',waist:'Waist',head:'Head',lA:'Right shoulder',lE:'Right elbow',rA:'Left shoulder',rE:'Left elbow',lL:'Right hip',lK:'Right knee',rL:'Left hip',rK:'Left knee',expr:'Feeling',say:'Speech'};
+const kindOf=j=>j==='pos'?'vec':j==='expr'||j==='say'?'step':'rot';
+const EASES=['Smooth','Linear','Speed up','Slow down','Hold','Bounce','Elastic'];
+const EASE_HELP={Smooth:'Starts and stops gently.',Linear:'Same speed the whole way.','Speed up':'Starts slow, ends fast.','Slow down':'Starts fast, ends slow.',Hold:'Stays still, then jumps. Use it for camera cuts.',Bounce:'Lands with a bounce.',Elastic:'Overshoots and wobbles into place.'};
+const bounce=k=>{const n=7.5625,d=2.75;if(k<1/d)return n*k*k;if(k<2/d)return n*(k-=1.5/d)*k+.75;if(k<2.5/d)return n*(k-=2.25/d)*k+.9375;return n*(k-=2.625/d)*k+.984375};
+const EF={Smooth:k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2,Linear:k=>k,'Speed up':k=>k*k*k,'Slow down':k=>1-Math.pow(1-k,3),Hold:()=>0,Bounce:bounce,
+  Elastic:k=>k<=0||k>=1?k:Math.pow(2,-10*k)*Math.sin((k*10-.75)*2*Math.PI/3)+1};
+const SNAP=.05,snap=t=>+(Math.round(t/SNAP)*SNAP).toFixed(2);
+const r4=a=>a.map(x=>+(+x).toFixed(4));
+let n=0;const uid=()=>'a'+Date.now().toString(36)+(n++);
+const kit=K.create(T),KP=kit.P;
+const REST={waist:[0,0,0],head:[0,0,0],lL:[0,0,0],rL:[0,0,0],lK:[0,0,0],rK:[0,0,0],...KP.Stand};
+const POSES={...KP,
+  'T-pose':{lA:[0,0,-1.57],rA:[0,0,1.57],lE:[0,0,0],rE:[0,0,0]},
+  Run:{waist:[.2,0,0],lA:[-.9,0,-.1],rA:[.8,0,.1],lE:[-1.5,0,0],rE:[-1.2,0,0],lL:[.5,0,0],lK:[1.2,0,0],rL:[-.9,0,0],rK:[.4,0,0]},
+  Sit:{lA:[-.3,0,-.1],rA:[-.3,0,.1],lE:[-.6,0,0],rE:[-.6,0,0],lL:[-1.57,0,-.05],rL:[-1.57,0,.05],lK:[1.57,0,0],rK:[1.57,0,0]},
+  Bow:{waist:[.8,0,0],head:[.2,0,0],lA:[0,0,-.05],rA:[0,0,.05],lE:[0,0,0],rE:[0,0,0]}};
+delete POSES.Walk;
+const POSE_LIST=['Stand','Wave','Point','Hero','Cheer','Think','Shrug','Dance','Run','Sit','Bow','T-pose'];
+
+let P,sel={a:null,j:null},selKeys=new Set(),cur=0,playing=false,loop=false,camView=false,tool='rotate',showGrid=true,tab='Pose',clip=null;
+const trk=(a,j)=>{const g=P.tracks[a]||(P.tracks[a]={});return g[j]||(g[j]=[])};
+const castById=id=>P.cast.find(c=>c.id===id);
+function setKey(a,j,v,t=cur,e){
+  const list=a==='cam'?P.cam:trk(a,j);t=snap(Math.max(0,Math.min(P.len,t)));if(Array.isArray(v))v=[...v];
+  let k=list.find(q=>Math.abs(q.t-t)<.001);
+  if(k){if(a==='cam'){k.p=v.p;k.l=v.l}else k.v=v;if(e)k.e=e}
+  else{k=a==='cam'?{t,p:v.p,l:v.l,e:e||'Smooth'}:{t,v,e:e||'Smooth'};list.push(k);list.sort((x,y)=>x.t-y.t)}
+  tlDirty=true;return k;
+}
+function keyAt(a,j,t=cur){const list=a==='cam'?P.cam:(P.tracks[a]||{})[j];return list&&list.find(q=>Math.abs(q.t-t)<.001)}
+function defOf(a,j){if(j==='pos')return[0,0,0];if(j==='expr'){const c=castById(a);return c?c.character.expr:'Smile'}if(j==='say')return'';return REST[j]||[0,0,0]}
+/* find the keys around t: {a,b,k} with k already eased, or a single value */
+function around(list,t){
+  if(!list||!list.length)return null;
+  let i=0;while(i<list.length&&list[i].t<=t)i++;
+  if(i===0)return{a:list[0],b:null};if(i===list.length)return{a:list[i-1],b:null};
+  const a=list[i-1],b=list[i];return{a,b,k:EF[a.e]?EF[a.e]((t-a.t)/(b.t-a.t)):(t-a.t)/(b.t-a.t)};
+}
+const qa=new T.Quaternion(),qb=new T.Quaternion(),eu=new T.Euler();
+function quatOf(v,q){return q.setFromEuler(eu.set(v[0],v[1],v[2]))}
+function rotAt(list,t,def,out){const s=around(list,t);if(!s)return quatOf(def,out);if(!s.b)return quatOf(s.a.v,out);quatOf(s.a.v,qa);quatOf(s.b.v,qb);return out.copy(qa).slerp(qb,s.k)}
+const lerp3=(a,b,k)=>a.map((x,i)=>x+(b[i]-x)*k);
+function vecAt(list,t,def,f='v'){const s=around(list,t);if(!s)return[...def];if(!s.b)return[...s.a[f]];return lerp3(s.a[f],s.b[f],s.k)}
+function stepAt(list,t,def){if(!list||!list.length)return def;let v=def;for(const k of list){if(k.t<=t+1e-6)v=k.v;else break}return v}
+function valueAt(a,j,t=cur){const list=(P.tracks[a]||{})[j],d=defOf(a,j),k=kindOf(j);
+  if(k==='vec')return vecAt(list,t,d);if(k==='step')return stepAt(list,t,d);
+  const q=rotAt(list,t,d,new T.Quaternion());eu.setFromQuaternion(q);return r4([eu.x,eu.y,eu.z])}
+
+/* ---------- cleaning files and saved work ---------- */
+const str=(v,max)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,max):'';
+const num=(v,lo,hi,d)=>typeof v==='number'&&isFinite(v)?Math.max(lo,Math.min(hi,v)):d;
+const vec=(v,lim)=>Array.isArray(v)&&v.length===3&&v.every(x=>typeof x==='number'&&isFinite(x))?v.map(x=>Math.max(-lim,Math.min(lim,x))):null;
+function cleanProject(o){
+  if(!o||typeof o!=='object'||!Array.isArray(o.cast)||!o.tracks)throw new Error('This is not an animation file.');
+  const len=num(o.len,1,120,8),cast=[],tracks={};
+  for(const c of o.cast.slice(0,6)){const v=K.validate(c&&c.character);if(!v.ok)continue;const id=str(c.id,40).replace(/[^\w-]/g,'')||uid();if(cast.some(x=>x.id===id))continue;cast.push({id,character:v.character})}
+  const kt=k=>snap(num(k&&k.t,0,len,0)),ke=k=>EASES.includes(k&&k.e)?k.e:'Smooth';
+  const tidy=list=>{list.sort((x,y)=>x.t-y.t);return list.filter((k,i)=>i===list.length-1||Math.abs(list[i+1].t-k.t)>.001)};
+  for(const c of cast){const src=o.tracks[c.id];if(!src||typeof src!=='object')continue;tracks[c.id]={};
+    for(const j of ROWS){const list=src[j];if(!Array.isArray(list))continue;const kd=kindOf(j);
+      tracks[c.id][j]=tidy(list.slice(0,600).map(k=>{if(!k||typeof k!=='object')return null;
+        const v=kd==='vec'?vec(k.v,60):kd==='rot'?vec(k.v,12):j==='expr'?(K.OPTS.expr.includes(k.v)?k.v:null):typeof k.v==='string'?str(k.v,120):null;
+        return v===null?null:{t:kt(k),v,e:ke(k)}}).filter(Boolean))}}
+  const cam=Array.isArray(o.cam)?tidy(o.cam.slice(0,300).map(k=>{const p=vec(k&&k.p,200),l=vec(k&&k.l,200);return p&&l?{t:kt(k),p,l,e:ke(k)}:null}).filter(Boolean)):[];
+  return{v:1,title:str(o.title,60)||'My animation',set:S.SETS[o.set]?o.set:'Studio',len,cast,tracks,cam};
+}
+
+/* ---------- history ---------- */
+let hist=[],fut=[],prevJSON='';
+function commit(){const now=JSON.stringify(P);if(now===prevJSON)return;hist.push(prevJSON);if(hist.length>100)hist.shift();fut=[];prevJSON=now;save();undoBtns()}
+function save(){if(!store('animatorProject',prevJSON)){const slim=JSON.parse(prevJSON);slim.cast.forEach(c=>c.character.topImg='');store('animatorProject',JSON.stringify(slim))}}
+function undoBtns(){$('undo').disabled=!hist.length;$('redo').disabled=!fut.length}
+function restore(json){P=JSON.parse(json);prevJSON=json;selKeys.clear();if(sel.a&&!castById(sel.a))sel={a:null,j:null};save();undoBtns();refresh(true)}
+$('undo').onclick=()=>{if(!hist.length)return;fut.push(prevJSON);restore(hist.pop())};
+$('redo').onclick=()=>{if(!fut.length)return;hist.push(prevJSON);restore(fut.pop())};
+
+/* ---------- 3D ---------- */
+const view=$('view'),stage=$('stage');
+const ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.outputEncoding=T.sRGBEncoding;ren.autoClear=false;
+view.prepend(ren.domElement);
+const scene=new T.Scene();
+const edCam=new T.PerspectiveCamera(45,1,.05,400);edCam.position.set(3.5,3.2,8.5);
+const shotCam=new T.PerspectiveCamera(38,16/9,.1,200);
+const hemi=new T.HemisphereLight(0xffffff,0x666666,.8);scene.add(hemi);
+const sun=new T.DirectionalLight(0xffffff,1.2);sun.position.set(4,8,5);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-10,right:10,top:8,bottom:-4,near:.5,far:30});sun.shadow.bias=-.0004;scene.add(sun);
+const fill=new T.DirectionalLight(0xaab8ff,.5);fill.position.set(-5,3,-4);scene.add(fill);
+const orbit=new T.OrbitControls(edCam,ren.domElement);orbit.target.set(0,1,0);orbit.enableDamping=true;orbit.maxDistance=70;orbit.minDistance=.6;orbit.maxPolarAngle=Math.PI*.495;orbit.update();
+const grid=new T.GridHelper(40,40,0x8890c0,0x8890c0);grid.material.transparent=true;grid.material.opacity=.28;grid.position.y=.012;grid.material.depthWrite=false;scene.add(grid);
+/* a small model of the movie camera so you can see where it is in Free view */
+const helperCam=new T.PerspectiveCamera(38,16/9,.2,1.6),camHelper=new T.CameraHelper(helperCam);scene.add(camHelper);
+const camBody=new T.Mesh(new T.BoxGeometry(.28,.2,.34),new T.MeshBasicMaterial({color:0x4a6cff}));scene.add(camBody);
+const tc=new T.TransformControls(edCam,ren.domElement);tc.setSpace('local');tc.setSize(.8);scene.add(tc);
+const helpers=[grid,camHelper,camBody];
+
+/* map */
+const {BUILD,sky,lin}=S.create(T);
+let setG=null,curSet='';
+function applySet(){
+  if(curSet===P.set)return;curSet=P.set;
+  if(setG){scene.remove(setG);setG.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
+  setG=new T.Group();const cfg=BUILD[P.set](setG);scene.add(setG);
+  scene.background=sky(...cfg.sky);scene.fog=cfg.fog?new T.Fog(lin(cfg.fog[0]),cfg.fog[1]*2,cfg.fog[2]*2):null;
+  hemi.color.set(cfg.hemi[0]);hemi.groundColor.set(cfg.hemi[1]);hemi.intensity=cfg.hemi[2];sun.color.set(cfg.key[0]);sun.intensity=cfg.key[1];fill.color.set(cfg.fill[0]);fill.intensity=cfg.fill[1];
+}
+
+/* actors: a holder (whole-body move and turn) with one built figure per feeling used */
+const actors={},imgs={};
+const MARK_J=['root',...JOINTS];
+const markGeo=new T.SphereGeometry(.045,14,10),ringGeo=new T.TorusGeometry(.42,.025,8,48);
+function imgFor(c){if(!c.topImg)return null;let im=imgs[c.topImg];if(!im){im=imgs[c.topImg]=new Image();im.onload=()=>{for(const a of Object.values(actors))if(a.char.topImg===c.topImg){for(const v of Object.values(a.vars)){a.holder.remove(v.fig);v.dispose()}a.vars={}}};im.src=c.topImg}return im.complete&&im.naturalWidth?im:null}
+function syncActors(){
+  for(const id of Object.keys(actors))if(!castById(id)||JSON.stringify(castById(id).character)!==actors[id].key){const a=actors[id];scene.remove(a.holder);for(const m of a.marks)scene.remove(m);for(const v of Object.values(a.vars))v.dispose();delete actors[id]}
+  for(const c of P.cast)if(!actors[c.id]){const h=new T.Group();h.userData.actor=c.id;scene.add(h);
+    const marks=MARK_J.map(j=>{const m=new T.Mesh(j==='root'?ringGeo:markGeo,new T.MeshBasicMaterial({color:0xffffff,depthTest:false,transparent:true,opacity:.85}));
+      if(j==='root')m.rotation.x=Math.PI/2;m.renderOrder=20;m.userData={actor:c.id,joint:j};scene.add(m);return m});
+    actors[c.id]={holder:h,vars:{},char:c.character,key:JSON.stringify(c.character),marks,cur:null}}
+}
+function variant(a,expr){if(!a.vars[expr]){const v=kit.build({...a.char,expr},imgFor(a.char));
+  for(const j of JOINTS)jobj(v.rig,j).userData.joint=j;v.rig.body.userData.joint='root';
+  v.fig.visible=false;a.holder.add(v.fig);a.vars[expr]=v}return a.vars[expr]}
+const jobj=(rig,j)=>j==='head'?rig.head:j==='waist'?rig.waist:rig[j].piv;
+const tq=new T.Quaternion(),wp=new T.Vector3();
+function applyActors(t,life){
+  for(const c of P.cast){const a=actors[c.id];if(!a)continue;const tr=P.tracks[c.id]||{};
+    const v=variant(a,stepAt(tr.expr,t,c.character.expr));
+    for(const x of Object.values(a.vars))x.fig.visible=x===v;a.cur=v;
+    a.holder.position.fromArray(vecAt(tr.pos,t,[0,0,0]));rotAt(tr.rot,t,[0,0,0],a.holder.quaternion);
+    for(const j of JOINTS)rotAt(tr[j],t,REST[j],jobj(v.rig,j).quaternion);
+    v.pose(life,'Custom');
+  }
+}
+function placeMarks(){
+  const show=!camView&&!playing&&!rec;
+  for(const c of P.cast){const a=actors[c.id];if(!a||!a.cur)continue;a.holder.updateMatrixWorld(true);const mine=sel.a===c.id;
+    a.marks.forEach((m,i)=>{const j=MARK_J[i];m.visible=show&&(mine||j==='root');
+      if(j==='root'){m.position.copy(a.holder.position);m.position.y+=.02;m.quaternion.setFromAxisAngle(new T.Vector3(1,0,0),Math.PI/2)}else jobj(a.cur.rig,j).getWorldPosition(m.position);
+      const on=mine&&sel.j===j;m.material.color.set(on?0xffd23f:mine?0xff6a4a:0xffffff);m.material.opacity=on?1:mine?.9:.45;m.scale.setScalar(on?1.5:1)})}
+}
+function selTarget(){const a=actors[sel.a];if(!a||!a.cur||!sel.j)return null;return sel.j==='root'?a.holder:jobj(a.cur.rig,sel.j)}
+function syncGizmo(){
+  if(tc.dragging)return;
+  const tgt=camView||playing||rec?null:selTarget();
+  const mode=sel.j==='root'?tool:'rotate';if(tc.mode!==mode)tc.setMode(mode);
+  if(tgt!==tc.object){if(tgt)tc.attach(tgt);else tc.detach()}
+}
+tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;if(e.value){if(playing)stop()}else{commit();renderPanel()}});
+tc.addEventListener('objectChange',()=>{
+  const o=tc.object;if(!o||!sel.a)return;
+  if(sel.j==='root'){if(tc.mode==='translate'){o.position.y=Math.max(-2,o.position.y);setKey(sel.a,'pos',r4(o.position.toArray()))}else setKey(sel.a,'rot',r4([o.rotation.x,o.rotation.y,o.rotation.z]))}
+  else setKey(sel.a,sel.j,r4([o.rotation.x,o.rotation.y,o.rotation.z]));
+  slidersDirty=true;
+});
+
+/* camera track */
+const DEF_CAM={p:[0,2.3,10.5],l:[0,1.1,0]};
+function camAt(t){return{p:vecAt(P.cam,t,DEF_CAM.p,'p'),l:vecAt(P.cam,t,DEF_CAM.l,'l')}}
+const lookV=new T.Vector3();
+function placeShotCam(t){const c=camAt(t);shotCam.position.fromArray(c.p);shotCam.lookAt(lookV.fromArray(c.l));
+  helperCam.position.copy(shotCam.position);helperCam.quaternion.copy(shotCam.quaternion);helperCam.updateMatrixWorld();camHelper.update();camBody.position.copy(shotCam.position);camBody.quaternion.copy(shotCam.quaternion)}
+
+/* picking: dots first, then body parts */
+const ray=new T.Raycaster(),ptr=new T.Vector2();let down=null;
+ren.domElement.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,gizmo:tc.axis!==null}});
+ren.domElement.addEventListener('pointerup',e=>{
+  if(!down||camView)return;const d=Math.hypot(e.clientX-down.x,e.clientY-down.y),g=down.gizmo;down=null;if(d>5||g)return;
+  const r=ren.domElement.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,edCam);
+  const marks=P.cast.flatMap(c=>actors[c.id]?actors[c.id].marks.filter(m=>m.visible):[]);
+  let hit=ray.intersectObjects(marks,false)[0],aid,j;
+  if(hit){aid=hit.object.userData.actor;j=hit.object.userData.joint}
+  else{const figs=P.cast.map(c=>actors[c.id]&&actors[c.id].cur&&actors[c.id].cur.fig).filter(Boolean);hit=ray.intersectObjects(figs,true)[0];
+    if(hit){let o=hit.object;while(o&&!o.userData.joint)o=o.parent;j=o?o.userData.joint:'root';while(o&&!o.userData.actor)o=o.parent;aid=o&&o.userData.actor}}
+  if(aid){select(aid,j)}else if(sel.j){sel.j=null;renderPanel();tlDirty=true;hintNow()}
+});
+function select(a,j){
+  if(j!=='root'&&tool==='translate')setTool('rotate');
+  const changed=sel.a!==a||sel.j!==j;sel={a,j:j||'root'};
+  if(changed){tab='Pose';renderTabs();renderPanel();tlDirty=true;hintNow()}
+}
+
+/* ---------- drawing ---------- */
+let W=1,H=1,box={x:0,y:0,w:1,h:1};
+function fit(){W=Math.max(1,view.clientWidth);H=Math.max(1,view.clientHeight);ren.setSize(W,H,false);edCam.aspect=W/H;edCam.updateProjectionMatrix();
+  let w=W,h=W*9/16;if(h>H){h=H;w=H*16/9}box={x:(W-w)/2,y:(H-h)/2,w,h};placeStage()}
+function placeStage(){const b=camView?box:{x:0,y:0,w:W,h:H};Object.assign(stage.style,{left:b.x+'px',top:b.y+'px',width:b.w+'px',height:b.h+'px'})}
+new ResizeObserver(fit).observe(view);
+function draw(){
+  ren.setScissorTest(false);ren.setViewport(0,0,W,H);ren.setClearColor(0x000000,1);ren.clear();
+  for(const h of helpers)h.visible=!camView&&!rec&&(h!==grid||showGrid);
+  if(camView){ren.setScissorTest(true);ren.setViewport(box.x,H-box.y-box.h,box.w,box.h);ren.setScissor(box.x,H-box.y-box.h,box.w,box.h);ren.render(scene,shotCam);ren.setScissorTest(false)}
+  else ren.render(scene,edCam);
+}
+let bubbles=[];const hv=new T.Vector3();
+function speech(t){
+  const camO=camView?shotCam:edCam,out=[];
+  for(const c of P.cast){const a=actors[c.id];if(!a||!a.cur)continue;const s=stepAt((P.tracks[c.id]||{}).say,t,'');if(!s)continue;
+    a.cur.rig.head.getWorldPosition(hv);hv.y+=.42*c.character.height/175;
+    const camSpace=hv.clone().applyMatrix4(camO.matrixWorldInverse);if(camSpace.z>0)continue;hv.project(camO);
+    out.push({x:Math.min(.92,Math.max(.08,(hv.x+1)/2)),y:Math.min(.95,Math.max(.12,(1-hv.y)/2)),name:c.character.name.split(' ')[0],text:s})}
+  const sig=JSON.stringify(out);if(sig!==speech.last){speech.last=sig;$('bubs').innerHTML=out.map(b=>`<div class="bub" style="left:${(b.x*100).toFixed(2)}%;top:${(b.y*100).toFixed(2)}%"><b>${esc(b.name)}</b>${esc(b.text)}</div>`).join('')}
+  bubbles=out;
+}
+function drawBubbles(g,Wc,Hc){
+  const wrapT=(txt,max)=>{const out=[];let line='';for(const w of txt.split(' ')){const tryL=line?line+' '+w:w;if(g.measureText(tryL).width>max&&line){out.push(line);line=w}else line=tryL}out.push(line);return out};
+  const rr=(x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()};
+  for(const b of bubbles){g.font='600 26px Inter, sans-serif';const lines=wrapT(b.text,Wc*.36),w=Math.max(...lines.map(x=>g.measureText(x).width),g.measureText(b.name).width)+28,h=lines.length*32+48;
+    const x=Math.min(Wc-w-10,Math.max(10,b.x*Wc-w/2)),y=b.y*Hc-h-10;g.fillStyle='#fff';rr(x,y,w,h,18);g.fill();g.beginPath();g.moveTo(b.x*Wc-10,y+h);g.lineTo(b.x*Wc+10,y+h);g.lineTo(b.x*Wc,y+h+12);g.fill();
+    g.fillStyle='#5b6283';g.font='600 18px Inter, sans-serif';g.fillText(b.name,x+14,y+26);g.fillStyle='#151a33';g.font='600 26px Inter, sans-serif';lines.forEach((ln,j)=>g.fillText(ln,x+14,y+56+j*32))}
+}
+
+/* ---------- timeline ---------- */
+const LAB=()=>innerWidth<=820?120:170;
+let pps=80,tlDirty=true,slidersDirty=false,keyRefs=[];
+const tlb=$('tlb'),tg=$('tg');
+function actorKeyTimes(id){const g=P.tracks[id]||{},s=new Set();for(const j of ROWS)for(const k of g[j]||[])s.add(k.t);return[...s].sort((a,b)=>a-b)}
+function renderTL(){
+  tlDirty=false;const lab=LAB();pps=Math.max(36,(tlb.clientWidth-lab-24)/P.len);
+  const X=t=>(t*pps).toFixed(1);keyRefs=[];
+  const keyEl=(a,j,k,extra='')=>{const i=keyRefs.push({a,j,key:k})-1;return`<i class="key${extra}${k.e==='Hold'?' hold':''}${selKeys.has(k)?' on':''}" data-k="${i}" style="left:${X(k.t)}px" title="${esc(JN[j]||'Camera')} · ${k.t.toFixed(2)} s · ${k.e}"></i>`};
+  let ticks='';const every=pps<50?2:1;
+  for(let s=0;s<=P.len+1e-6;s+=.5){const big=Math.abs(s-Math.round(s))<1e-6;ticks+=`<i class="tick${big?' big':''}" style="left:${X(s)}px">${big&&Math.round(s)%every===0?`<span>${Math.round(s)} s</span>`:''}</i>`}
+  let h=`<div class="tr ruler"><div class="tlab">Time</div><div class="tt" data-scrub>${ticks}</div></div>`;
+  h+=`<div class="tr" data-a="cam" data-j="cam"><div class="tlab"><button data-cam>🎥 Movie camera</button></div><div class="tt" data-scrub>${P.cam.map(k=>keyEl('cam','cam',k,' cam')).join('')}</div></div>`;
+  for(const c of P.cast){const open=sel.a===c.id;
+    h+=`<div class="tr act"><div class="tlab"><button data-actor="${c.id}" aria-expanded="${open}" aria-current="${open&&sel.j==='root'}">${open?'▾':'▸'} ${esc(c.character.name||'Unnamed')}</button></div><div class="tt" data-scrub>${actorKeyTimes(c.id).map(t=>`<i class="key sum${[...selKeys].some(k=>k.t===t&&ownerOf(k)===c.id)?' on':''}" data-sum="${c.id}" data-t="${t}" style="left:${X(t)}px" title="${t.toFixed(2)} s"></i>`).join('')}</div></div>`;
+    if(open)for(const j of ROWS){const list=(P.tracks[c.id]||{})[j]||[];const isSel=j===sel.j||(sel.j==='root'&&(j==='pos'||j==='rot'));
+      h+=`<div class="tr joint" data-a="${c.id}" data-j="${j}"><div class="tlab"><button data-joint="${j}" aria-current="${isSel}">${JN[j]}</button></div><div class="tt" data-scrub>${list.map(k=>keyEl(c.id,j,k)).join('')}</div></div>`}}
+  tg.innerHTML=h+`<div id="endShade"></div><div id="ph"></div>`;
+  tg.style.width=(lab+P.len*pps+24)+'px';tg.style.setProperty('--sec',pps+'px');
+  $('endShade').style.left=(lab+P.len*pps)+'px';movePH();
+}
+const owners=new WeakMap();
+function ownerOf(k){if(owners.has(k))return owners.get(k);for(const[id,g]of Object.entries(P.tracks))for(const j of ROWS)if((g[j]||[]).includes(k)){owners.set(k,id);return id}return null}
+function movePH(){const ph=$('ph');if(ph)ph.style.left=(LAB()+cur*pps)+'px'}
+const xToT=e=>{const r=tg.getBoundingClientRect();return snap(Math.max(0,Math.min(P.len,(e.clientX-r.left-LAB())/pps)))};
+let drag=null,scrubbing=false;
+tg.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;
+  const k=e.target.closest('.key');
+  if(k){e.preventDefault();
+    let refs;if(k.dataset.sum){const id=k.dataset.sum,t=+k.dataset.t,g=P.tracks[id]||{};refs=ROWS.flatMap(j=>(g[j]||[]).filter(q=>q.t===t))}else refs=[keyRefs[+k.dataset.k].key];
+    if(e.shiftKey){const all=refs.every(r=>selKeys.has(r));for(const r of refs)all?selKeys.delete(r):selKeys.add(r)}
+    else if(!refs.every(r=>selKeys.has(r))){selKeys.clear();for(const r of refs)selKeys.add(r)}
+    if(!k.dataset.sum){const ref=keyRefs[+k.dataset.k];if(ref.a!=='cam'){const j=ref.j==='pos'||ref.j==='rot'?'root':ref.j;if(JOINTS.includes(j)||j==='root'){if(ref.j==='pos')setTool('translate');else if(ref.j==='rot')setTool('rotate');select(ref.a,j)}}}
+    drag={x0:e.clientX,t0:refs[0].t,moved:false,items:[...selKeys].map(q=>({q,t:q.t}))};
+    tg.setPointerCapture(e.pointerId);tlDirty=true;renderPanel();return}
+  if(e.target.closest('[data-scrub]')){if(!e.shiftKey&&selKeys.size){selKeys.clear();tlDirty=true;renderPanel()}scrubbing=true;if(playing)stop();setTime(xToT(e));tg.setPointerCapture(e.pointerId)}
+});
+tg.addEventListener('pointermove',e=>{
+  if(drag){const dx=e.clientX-drag.x0;if(Math.abs(dx)>3)drag.moved=true;if(!drag.moved)return;
+    let dt=snap(dx/pps);const lo=Math.min(...drag.items.map(i=>i.t)),hi=Math.max(...drag.items.map(i=>i.t));dt=Math.max(-lo,Math.min(P.len-hi,dt));
+    for(const i of drag.items)i.q.t=snap(i.t+dt);tlDirty=true;setTime(snap(drag.t0+dt))}
+  else if(scrubbing)setTime(xToT(e));
+});
+const endDrag=()=>{if(drag&&drag.moved){tidyAll();commit();renderPanel()}else if(drag){setTime(drag.t0);renderPanel()}drag=null;if(scrubbing){scrubbing=false;renderPanel()}};
+tg.addEventListener('pointerup',endDrag);tg.addEventListener('pointercancel',endDrag);
+/* after keys are moved: sort, and where two keys land on the same time the moved one wins */
+function tidyAll(){
+  const fix=list=>{list.sort((x,y)=>x.t-y.t);for(let i=list.length-1;i>0;i--)if(Math.abs(list[i].t-list[i-1].t)<.001){const drop=selKeys.has(list[i])?i-1:i;selKeys.delete(list[drop]);list.splice(drop,1)}};
+  for(const g of Object.values(P.tracks))for(const j of ROWS)if(g[j])fix(g[j]);fix(P.cam);tlDirty=true;
+}
+tg.addEventListener('dblclick',e=>{
+  const row=e.target.closest('.tr[data-j]');if(!row||e.target.closest('.key,.tlab'))return;const t=xToT(e),a=row.dataset.a,j=row.dataset.j;
+  if(a==='cam')addCamKey(t);
+  else if(j==='say'){setTime(t);select(a,sel.j||'root');tab='Pose';renderTabs();renderPanel();const i=$('sayText');if(i)i.focus()}
+  else{setKey(a,j,valueAt(a,j,t),t);commit();renderPanel()}
+});
+tg.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.actor){const id=b.dataset.actor;if(sel.a===id&&sel.j==='root'){sel={a:null,j:null};tlDirty=true;renderPanel();hintNow()}else select(id,'root')}
+  if(b.dataset.joint){const j=b.dataset.joint;if(j==='pos'){setTool('translate');select(sel.a,'root')}else if(j==='rot'){setTool('rotate');select(sel.a,'root')}else if(j==='expr'||j==='say'){tab='Pose';renderTabs();renderPanel();const el=$(j==='say'?'sayText':'feelBox');if(el){el.scrollIntoView({block:'center'});if(j==='say')el.focus()}}else select(sel.a,j)}
+  if(b.dataset.cam!==undefined){tab='Camera';renderTabs();renderPanel()}
+});
+new ResizeObserver(()=>{tlDirty=true}).observe(tlb);
+
+/* ---------- time and playback ---------- */
+function setTime(t){cur=Math.max(0,Math.min(P.len,t));movePH();slidersDirty=true}
+function play(){if(cur>=P.len-.001)cur=0;playing=true;$('play').textContent='❚❚ Pause';tc.detach();hintNow()}
+function stop(){playing=false;cur=snap(cur);$('play').textContent='▶ Play';if(rec){rec.stop();rec=null}movePH();hintNow();renderPanel()}
+$('play').onclick=()=>playing?stop():play();
+$('toStart').onclick=()=>{if(playing)stop();setTime(0);renderPanel()};
+const allTimes=()=>{const s=new Set(P.cam.map(k=>k.t));for(const g of Object.values(P.tracks))for(const j of ROWS)for(const k of g[j]||[])s.add(k.t);return[...s].sort((a,b)=>a-b)};
+const relevantTimes=()=>sel.a?actorKeyTimes(sel.a):allTimes();
+function jumpKey(dir){if(playing)stop();const ts=relevantTimes();const t=dir>0?ts.find(x=>x>cur+.001):[...ts].reverse().find(x=>x<cur-.001);if(t!==undefined){setTime(t);renderPanel()}}
+$('prevKey').onclick=()=>jumpKey(-1);$('nextKey').onclick=()=>jumpKey(1);
+$('loopBtn').onclick=()=>{loop=!loop;$('loopBtn').setAttribute('aria-pressed',loop)};
+function trackFor(){return sel.j==='root'?(tool==='translate'?'pos':'rot'):sel.j}
+function addKeyHere(){if(!sel.a)return toast('Pick a character first: click them in the view');if(!sel.j)select(sel.a,'root');const j=trackFor();setKey(sel.a,j,valueAt(sel.a,j));commit();renderPanel();toast(`Keyframe for ${JN[j]} at ${cur.toFixed(2)} s`)}
+function deleteKeys(){
+  if(!selKeys.size){if(sel.a&&sel.j){const j=trackFor(),k=keyAt(sel.a,j);if(k){selKeys.add(k)}}}
+  if(!selKeys.size)return toast('Click a keyframe ◆ on the timeline first');
+  const nK=selKeys.size;for(const g of Object.values(P.tracks))for(const j of ROWS)if(g[j])g[j]=g[j].filter(k=>!selKeys.has(k));P.cam=P.cam.filter(k=>!selKeys.has(k));
+  selKeys.clear();tlDirty=true;commit();renderPanel();toast(nK===1?'Deleted 1 keyframe':`Deleted ${nK} keyframes`)}
+$('addKey').onclick=addKeyHere;$('delKey').onclick=deleteKeys;
+
+/* ---------- view tools ---------- */
+function setView(c){camView=c;$('vFree').setAttribute('aria-pressed',!c);$('vCam').setAttribute('aria-pressed',c);placeStage();speech.last=null;hintNow()}
+function setTool(m){tool=m;$('mRot').setAttribute('aria-pressed',m==='rotate');$('mMove').setAttribute('aria-pressed',m==='translate');if(m==='translate'&&sel.a&&sel.j!=='root')sel.j='root';tlDirty=true;hintNow();if(tab==='Pose')renderPanel()}
+$('vFree').onclick=()=>setView(false);$('vCam').onclick=()=>setView(true);
+$('mRot').onclick=()=>setTool('rotate');$('mMove').onclick=()=>{if(sel.a)sel.j='root';setTool('translate')};
+$('gridBtn').onclick=()=>{showGrid=!showGrid;$('gridBtn').setAttribute('aria-pressed',showGrid)};
+function focusSel(){const a=actors[sel.a];const p=a?a.holder.position:new T.Vector3();const off=edCam.position.clone().sub(orbit.target);orbit.target.set(p.x,1,p.z);edCam.position.copy(orbit.target).add(off.setLength(a?4.2:12));orbit.update();if(camView)setView(false)}
+$('focusBtn').onclick=focusSel;
+$('helpBtn').onclick=()=>$('helpCard').classList.toggle('on');
+$('helpOk').onclick=()=>{$('helpCard').classList.remove('on');store('animatorHelpDone','1')};
+function hintNow(){
+  let h='';
+  if(rec)h='Recording through the movie camera…';else if(playing)h='Playing. Press Space to pause.';
+  else if(camView)h='This is what the movie camera sees. Switch to Free view to pose characters.';
+  else if(!P.cast.length)h='Add a character on the Scene tab to start.';
+  else if(!sel.a)h='Click a character to pick a body part. Drag empty space to look around.';
+  else{const c=castById(sel.a);const nm=c?c.character.name.split(' ')[0]:'';h=sel.j==='root'?(tool==='translate'?`${nm} · Whole body: drag the arrows to move them`:`${nm} · Whole body: drag the rings to turn them`):`${nm} · ${JN[sel.j]}: drag the rings to bend it`;h+=` · keyframe at ${cur.toFixed(2)} s`}
+  $('hint').textContent=h;
+}
+
+/* ---------- posing helpers ---------- */
+const actorScale=id=>{const c=castById(id);return c?c.character.height/175:1};
+function applyPose(id,name,t=cur){
+  const p=POSES[name];if(!p)return;
+  for(const j of JOINTS)setKey(id,j,r4(p[j]||REST[j]),t);
+  const v=valueAt(id,'pos',t);
+  if(name==='Sit'||v[1]<-.1){const a=actors[id];const thigh=a&&a.cur?-a.cur.rig.lL.end.position.y:.44;v[1]=name==='Sit'?-thigh*actorScale(id):0;setKey(id,'pos',r4(v),t)}
+}
+function poseNow(id,t=cur){const o={};for(const j of JOINTS)o[j]=valueAt(id,j,t);return o}
+function mirrorPose(id){const p=poseNow(id),m=v=>[v[0],-v[1],-v[2]];const sw={lA:'rA',rA:'lA',lE:'rE',rE:'lE',lL:'rL',rL:'lL',lK:'rK',rK:'lK',waist:'waist',head:'head'};for(const j of JOINTS)setKey(id,j,r4(m(p[sw[j]])))}
+/* walk steps between the two body-move keyframes around the playhead */
+function walkSteps(id,t0,t1,turn=true){
+  const pk=(P.tracks[id]||{}).pos||[];
+  if(t0===undefined){let i=pk.findIndex(k=>k.t>cur+.001);if(i<=0)return'Walking needs somewhere to go: key Whole body → Move at two different times first, then put the red line between them.';t0=pk[i-1].t;t1=pk[i].t}
+  const a=vecAt(pk,t0,[0,0,0]),b=vecAt(pk,t1,[0,0,0]),dist=Math.hypot(b[0]-a[0],b[2]-a[2]);if(dist<.2)return'They hardly move between those keyframes, so there is nothing to walk.';
+  const legs=['lL','lK','rL','rK','lA','rA','lE','rE'];
+  for(const j of legs){const g=P.tracks[id]||{};if(g[j])g[j]=g[j].filter(k=>k.t<t0-.001||k.t>t1+.001)}
+  const steps=Math.max(2,Math.round(dist/.55)),dt=(t1-t0)/steps;
+  for(let i=0;i<=steps;i++){const t=t0+i*dt,s=i%2?1:-1,end=i===0||i===steps;
+    if(end){for(const j of legs)setKey(id,j,REST[j],t);continue}
+    setKey(id,'lL',[.42*s,0,0],t);setKey(id,'rL',[-.42*s,0,0],t);setKey(id,'lK',[s>0?.35:.05,0,0],t);setKey(id,'rK',[s<0?.35:.05,0,0],t);
+    setKey(id,'lA',[-.45*s,0,-.1],t);setKey(id,'rA',[.45*s,0,.1],t);setKey(id,'lE',[-.4,0,0],t);setKey(id,'rE',[-.4,0,0],t);
+    if(i<steps){const m=t+dt/2;setKey(id,s>0?'lK':'rK',[.75,0,0],m);setKey(id,s>0?'rK':'lK',[.05,0,0],m)}}
+  const rk=(P.tracks[id]||{}).rot||[];
+  if(turn&&!rk.some(k=>k.t>t0+.001&&k.t<=t1)){const yaw=Math.atan2(b[0]-a[0],b[2]-a[2]);const before=valueAt(id,'rot',Math.max(0,t0-.001));setKey(id,'rot',r4([before[0],yaw,before[2]]),t0);setKey(id,'rot',r4([before[0],yaw,before[2]]),t1)}
+  return'';
+}
+function sayThis(id,text,t=cur){
+  text=text.trim().slice(0,120);const g=trk(id,'say');
+  const next=g.find(k=>k.t>t+.001);
+  setKey(id,'say',text,t);
+  if(text&&(!next||next.v)){const end=snap(Math.min(P.len,t+Math.max(1.5,text.split(/\s+/).length*.38+.8)));if(end>t&&(!next||end<next.t))setKey(id,'say','',end)}
+}
+
+/* camera keys */
+function addCamKey(t=cur){
+  if(camView)return toast('Switch to Free view, frame the shot you want, then add the camera keyframe');
+  setKey('cam','cam',{p:r4(edCam.position.toArray()),l:r4(orbit.target.toArray())},t);commit();renderPanel();toast(`Camera keyframe at ${snap(t).toFixed(2)} s`);
+}
+function viewFromCamKey(k){edCam.position.fromArray(k.p);orbit.target.fromArray(k.l);orbit.update();setView(false)}
+
+/* ---------- panel ---------- */
+const TABS=['Pose','Scene','Camera','File'];
+function renderTabs(){$('tabs').innerHTML=TABS.map(x=>`<button role="tab" data-tab="${x}" aria-selected="${x===tab}">${x}</button>`).join('')}
+$('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;renderTabs();renderPanel()}};
+const seg=(k,opts,val,lab=o=>o)=>`<div class="seg" data-k="${k}">${opts.map(o=>`<button type="button" data-v="${esc(o)}" aria-pressed="${o===val}">${esc(lab(o))}</button>`).join('')}</div>`;
+let thumbOf=null;const thumbs={};
+const tkey=c=>JSON.stringify({...c,topImg:'',pose:'Stand'});
+function paintThumbs(root,list){if(!thumbOf)return;const im=[...root.querySelectorAll('img[data-i]:not([src])')];
+  const step=()=>{const x=im.shift();if(!x||!document.body.contains(x))return;const c=list[+x.dataset.i];const k=tkey(c);thumbs[k]=thumbs[k]||thumbOf(c);x.src=thumbs[k];setTimeout(step,16)};step()}
+function selectedEase(){const ks=[...selKeys];if(ks.length)return{keys:ks,label:ks.length===1?'the selected keyframe':`the ${ks.length} selected keyframes`};
+  if(sel.a&&sel.j){const k=keyAt(sel.a,trackFor());if(k)return{keys:[k],label:`the keyframe at ${cur.toFixed(2)} s`}}return null}
+function easeBox(){const s=selectedEase();
+  return`<h3>Movement to the next keyframe</h3>${s?`${seg('ease',EASES,s.keys.every(k=>k.e===s.keys[0].e)?s.keys[0].e:'')}<p class="note">For ${esc(s.label)}. ${esc(EASE_HELP[s.keys[0].e]||'')}</p>`:`<p class="note">Click a keyframe ◆ on the timeline to choose how it moves on to the next one (smooth, bouncy, a sudden cut…).</p>`}`}
+function poseHTML(){
+  if(!P.cast.length)return`<h2>Start here</h2><p>Add a character on the <b>Scene</b> tab, then come back to pose them.</p><div class="acts"><button class="b go" data-act="toScene">Add a character</button></div>`;
+  if(!sel.a)return`<h2>Pick someone to animate</h2><p class="note">Click a character in the view, or pick one here.</p><ul class="cast">${P.cast.map((c,i)=>`<li><img alt="" data-i="${i}"><b>${esc(c.character.name||'Unnamed')}</b><button class="b" data-act="pick" data-id="${c.id}">Animate</button></li>`).join('')}</ul>
+    <h2>How keyframes work</h2><p class="note">A keyframe ◆ remembers a pose at one moment. Put the red line at 0 s and pose a character, then move the red line to 2 s and pose them differently. Press Play and they move smoothly from the first pose to the second.</p>${easeBox()}`;
+  const c=castById(sel.a),id=sel.a,j=sel.j||'root',tj=trackFor(),k=keyAt(id,tj),g=P.tracks[id]||{};
+  const mapB=x=>x?`<button data-joint="${x}" aria-pressed="${x===j}" class="${(x==='root'?(g.pos||[]).length||(g.rot||[]).length:(g[x]||[]).length)?'has':''}">${esc(x==='root'?'Whole body':JN[x].replace('Right','R.').replace('Left','L.'))}</button>`:'<i></i>';
+  const v=valueAt(id,tj);
+  const sliders=tj==='pos'?[['Left / right',0,-15,15,.05,'m'],['Up / down',1,-2,4,.01,'m'],['Back / front',2,-15,15,.05,'m']]:tj==='rot'?[['Lean forward / back',0,-180,180,1,'°'],['Turn',1,-180,180,1,'°'],['Lean sideways',2,-180,180,1,'°']]:[['Bend forward / back',0,-180,180,1,'°'],['Twist',1,-180,180,1,'°'],['Tilt sideways',2,-180,180,1,'°']];
+  const fmt=(x,u)=>u==='m'?(+x).toFixed(2)+' m':Math.round(x/DEG)+'°';
+  return`<div class="selhead"><img alt="" data-i="${P.cast.indexOf(c)}"><div><b>${esc(c.character.name)}</b><small>${esc(JN[j]==='Whole body'?'Whole body':JN[j])} · ${cur.toFixed(2)} s</small></div></div>
+  <h3>Body part <span class="note">(their right is on your left)</span></h3>
+  <div class="bodymap">${['','head','','lA','waist','rA','lE','root','rE','lL','','rL','lK','','rK'].map(mapB).join('')}</div>
+  ${j==='root'?`<h3>Whole body</h3>${seg('tool',['translate','rotate'],tool,o=>o==='translate'?'Move':'Turn')}`:''}
+  <div class="box">
+    <div class="lab"><span>${esc(JN[tj])}</span><b>${k?'◆ keyframe here':'between keyframes'}</b></div>
+    ${sliders.map(([lb,i,lo,hi,st,u])=>`<div class="row"><div class="lab"><span>${lb}</span><b id="ax${i}v">${fmt(u==='m'?v[i]:v[i],u)}</b></div><input type="range" data-ax="${i}" min="${lo}" max="${hi}" step="${st}" value="${u==='m'?v[i]:Math.round(v[i]/DEG)}" aria-label="${esc(JN[tj])}: ${lb}"></div>`).join('')}
+    <div class="acts"><button class="b" data-act="key">${k?'Update keyframe':'+ Keyframe here'}</button><button class="b" data-act="reset">Reset</button>${k?'<button class="b" data-act="delHere">Delete this keyframe</button>':''}</div>
+  </div>
+  ${easeBox()}
+  <h3>Whole pose at ${cur.toFixed(2)} s</h3>${seg('pose',POSE_LIST,'')}
+  <div class="acts"><button class="b" data-act="copy" title="Ctrl+C">Copy pose</button><button class="b" data-act="paste" title="Ctrl+V" ${clip?'':'disabled'}>Paste pose</button><button class="b" data-act="mirror">Mirror</button><button class="b" data-act="walk">Add walk steps</button></div>
+  <p class="note">Add walk steps: key the whole body in one place, then somewhere else later. Put the red line between them and press it. Legs and arms swing on their own.</p>
+  <h3 id="feelBox">Feeling from ${cur.toFixed(2)} s</h3>${seg('expr',K.OPTS.expr,valueAt(id,'expr'))}
+  <h3>Speech bubble from ${cur.toFixed(2)} s</h3>
+  <input type="text" id="sayText" maxlength="120" placeholder="What do they say?" value="${esc(valueAt(id,'say'))}">
+  <div class="acts"><button class="b" data-act="say">Say it</button><button class="b" data-act="hush">Stop talking here</button></div>`;
+}
+function sceneHTML(){
+  return`<h2>Map</h2><div class="sets" data-k="set">${Object.entries(S.SETS).map(([nm,x])=>`<button data-v="${esc(nm)}" aria-pressed="${nm===P.set}" style="background:linear-gradient(160deg,${x.c[0]},${x.c[1]})">${esc(nm)}<small>${esc(x.d)}</small></button>`).join('')}</div>
+  <h2>Characters</h2><ul class="cast">${P.cast.map((c,i)=>`<li><img alt="" data-i="${i}"><b>${esc(c.character.name||'Unnamed')}</b><button class="b" data-act="pick" data-id="${c.id}">Animate</button><button class="b" data-act="rmCast" data-id="${c.id}" aria-label="Remove ${esc(c.character.name)}">Remove</button></li>`).join('')}</ul>
+  <div class="acts"><button class="b go" data-act="addCast">+ Add a character</button></div>
+  <h2>Length</h2><div class="row"><div class="lab"><span>Animation length</span><b id="lenV">${P.len} s</b></div><input type="range" id="lenR" min="2" max="60" step="1" value="${Math.round(P.len)}" aria-label="Animation length in seconds"></div>
+  <p class="note">Keyframes after the new end are removed when you let go.</p>`;
+}
+function cameraHTML(){
+  return`<h2>Movie camera</h2><p class="note">The movie camera is what your video shows. In Free view it's the blue box with lines.</p>
+  <ol class="note"><li>In <b>Free view</b>, look at the scene the way the shot should look.</li><li>Put the red line where the shot starts.</li><li>Press <b>Camera keyframe from this view</b>.</li></ol>
+  <div class="acts"><button class="b go" data-act="camKey">🎥 Camera keyframe from this view</button><button class="b" data-act="camView" aria-pressed="${camView}">Look through the camera</button></div>
+  <h3>Camera keyframes</h3>${P.cam.length?`<ul class="klist">${P.cam.map((k,i)=>`<li class="${selKeys.has(k)?'on':''}"><span>${k.t.toFixed(2)} s · ${esc(k.e)}</span><button class="b" data-act="camGo" data-i="${i}">Look</button><button class="b" data-act="camSel" data-i="${i}">Select</button><button class="b" data-act="camDel" data-i="${i}" aria-label="Delete camera keyframe at ${k.t.toFixed(2)} seconds">Delete</button></li>`).join('')}</ul>`:'<p class="note">None yet, so the camera shows a wide view of the middle of the map.</p>'}
+  ${easeBox()}<p class="note">Tip: choose <b>Hold</b> on a camera keyframe and it jumps straight to the next one, like a cut in a film.</p>`;
+}
+function fileHTML(){
+  return`<h2>Video</h2><p class="note">Plays the whole animation through the movie camera and saves it as a video.</p><div class="acts"><button class="b go" data-act="record">Record video</button></div>
+  <h2>Animation files</h2><div class="acts"><button class="b" data-act="saveFile">Save animation file</button><label class="file">Open animation file<input type="file" id="openFile" accept=".json,application/json"></label></div>
+  <p class="note">Your work also saves itself in this browser.</p>
+  <h2>Start again</h2><div class="acts"><button class="b" data-act="example">Load the example</button><button class="b" data-act="blank">New empty animation</button></div>
+  <h2>Keyboard</h2><div class="keys"><kbd>Space</kbd><span>Play or pause</span><kbd>K</kbd><span>Keyframe the selected joint</span><kbd>Delete</kbd><span>Delete selected keyframes</span><kbd>R</kbd> <span>Rotate handle</span><kbd>T</kbd><span>Move handle (whole body)</span><kbd>← →</kbd><span>Step 0.05 s (Shift: jump to keyframes)</span><kbd>Home</kbd><span>Go to the start</span><kbd>V</kbd><span>Free view / camera view</span><kbd>F</kbd><span>Focus on the selected character</span><kbd>Ctrl+C / V</kbd><span>Copy / paste pose</span><kbd>Ctrl+Z</kbd><span>Undo (Ctrl+Y redo)</span><kbd>Esc</kbd><span>Deselect</span></div>
+  <p class="note">Want something simpler? The <a href="cutscene.html">storyboard editor</a> makes movies from ready-made shots.</p>`;
+}
+function renderPanel(){
+  const ed=$('ed'),y=ed.parentElement.scrollTop;
+  ed.innerHTML=tab==='Pose'?poseHTML():tab==='Scene'?sceneHTML():tab==='Camera'?cameraHTML():fileHTML();
+  ed.parentElement.scrollTop=y;paintThumbs(ed,P.cast.map(c=>c.character));slidersDirty=false;hintNow();
+}
+function updateSliders(){
+  slidersDirty=false;if(tab!=='Pose'||!sel.a||!sel.j)return;const tj=trackFor(),v=valueAt(sel.a,tj);
+  for(const i of [0,1,2]){const s=document.querySelector(`[data-ax="${i}"]`);if(!s)return;const m=tj==='pos';if(document.activeElement!==s)s.value=m?v[i]:Math.round(v[i]/DEG);$(`ax${i}v`).textContent=m?(+v[i]).toFixed(2)+' m':Math.round(v[i]/DEG)+'°'}
+}
+const ed=$('ed');
+ed.addEventListener('input',e=>{
+  const s=e.target.closest('[data-ax]');
+  if(s&&sel.a){if(playing)stop();const tj=trackFor(),v=valueAt(sel.a,tj),i=+s.dataset.ax;v[i]=tj==='pos'?+s.value:+s.value*DEG;setKey(sel.a,tj,r4(v));updateSliders()}
+  if(e.target.id==='lenR')$('lenV').textContent=e.target.value+' s';
+});
+ed.addEventListener('change',e=>{
+  if(e.target.closest('[data-ax]')){commit();renderPanel()}
+  if(e.target.id==='lenR'){const L=+e.target.value;let cut=0;const keep=list=>list.filter(k=>k.t<=L+1e-6||(cut++,false));for(const g of Object.values(P.tracks))for(const j of ROWS)if(g[j])g[j]=keep(g[j]);P.cam=keep(P.cam);
+    P.len=L;setTime(Math.min(cur,L));selKeys.clear();tlDirty=true;commit();if(cut)toast(`Removed ${cut} keyframe${cut>1?'s':''} after the new end`)}
+  if(e.target.id==='openFile'&&e.target.files[0])e.target.files[0].text().then(x=>{try{P=cleanProject(JSON.parse(x));after();toast('Animation opened')}catch(err){toast(`Can't open that file: ${err.message.startsWith('This')?err.message:'it is not an animation file.'}`)}});
+});
+ed.addEventListener('keydown',e=>{if(e.target.id==='sayText'&&e.key==='Enter'){e.preventDefault();ed.querySelector('[data-act="say"]').click()}});
+ed.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const g=b.closest('[data-k]');
+  if(g&&b.dataset.v!==undefined){const k=g.dataset.k,v=b.dataset.v;
+    if(k==='set'){P.set=v;applySet()}
+    if(k==='tool')return setTool(v);
+    if(k==='ease'){const s=selectedEase();if(s)for(const q of s.keys)q.e=v;tlDirty=true}
+    if(k==='pose'){if(playing)stop();applyPose(sel.a,v);toast(`${v} pose at ${cur.toFixed(2)} s`)}
+    if(k==='expr'){if(playing)stop();setKey(sel.a,'expr',v)}
+    commit();renderPanel();return}
+  if(b.dataset.joint){const j=b.dataset.joint;if(j==='root')select(sel.a,'root');else select(sel.a,j);renderPanel();return}
+  const a=b.dataset.act;if(!a)return;
+  if(playing&&!['record'].includes(a))stop();
+  if(a==='toScene'){tab='Scene';renderTabs();renderPanel()}
+  if(a==='pick')select(b.dataset.id,'root');
+  if(a==='key')addKeyHere();
+  if(a==='reset'){const tj=trackFor();setKey(sel.a,tj,tj==='pos'?[0,0,0]:REST[tj]||[0,0,0]);commit();renderPanel()}
+  if(a==='delHere'){const k=keyAt(sel.a,trackFor());if(k){selKeys.clear();selKeys.add(k);deleteKeys()}}
+  if(a==='copy'){clip=poseNow(sel.a);toast('Pose copied');renderPanel()}
+  if(a==='paste'&&clip){for(const j of JOINTS)setKey(sel.a,j,clip[j]);commit();renderPanel();toast(`Pose pasted at ${cur.toFixed(2)} s`)}
+  if(a==='mirror'){mirrorPose(sel.a);commit();renderPanel()}
+  if(a==='walk'){const err=walkSteps(sel.a);if(err)toast(err);else{commit();renderPanel();toast('Walk steps added')}}
+  if(a==='say'){sayThis(sel.a,$('sayText').value);commit();renderPanel()}
+  if(a==='hush'){setKey(sel.a,'say','');commit();renderPanel()}
+  if(a==='addCast')openPicker();
+  if(a==='rmCast'){const id=b.dataset.id;P.cast=P.cast.filter(c=>c.id!==id);delete P.tracks[id];if(sel.a===id)sel={a:null,j:null};selKeys.clear();syncActors();tlDirty=true;commit();renderPanel()}
+  if(a==='camKey')addCamKey();
+  if(a==='camView'){setView(!camView);renderPanel()}
+  if(a==='camGo'){const k=P.cam[+b.dataset.i];setTime(k.t);viewFromCamKey(k);renderPanel()}
+  if(a==='camSel'){const k=P.cam[+b.dataset.i];selKeys.clear();selKeys.add(k);setTime(k.t);tlDirty=true;renderPanel()}
+  if(a==='camDel'){selKeys.clear();selKeys.add(P.cam[+b.dataset.i]);deleteKeys()}
+  if(a==='record')record();
+  if(a==='saveFile')saveFile(`${slug()}.animation.json`,new Blob([JSON.stringify(P,null,1)],{type:'application/json'}));
+  if(a==='example'){P=example();after();toast('Example loaded. Undo brings your work back.')}
+  if(a==='blank'){P={v:1,title:'My animation',set:'Studio',len:8,cast:[],tracks:{},cam:[]};after();toast('New animation. Undo brings your work back.')}
+});
+function after(){sel={a:null,j:null};selKeys.clear();setTime(0);refresh(true);commit()}
+function refresh(full){if(full){applySet();syncActors()}$('title').value=P.title;tlDirty=true;renderTabs();renderPanel()}
+$('title').oninput=e=>{P.title=e.target.value.slice(0,60)};$('title').onchange=commit;
+
+/* ---------- keyboard ---------- */
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){$('pickBox').classList.remove('on');$('helpCard').classList.remove('on');if(selKeys.size){selKeys.clear();tlDirty=true}else if(sel.a){sel={a:null,j:null};tlDirty=true}renderPanel();return}
+  if(e.target.closest('input,textarea,select')||$('pickBox').classList.contains('on'))return;
+  const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
+  if(mod&&k==='z'){e.preventDefault();e.shiftKey?$('redo').click():$('undo').click();return}
+  if(mod&&k==='y'){e.preventDefault();$('redo').click();return}
+  if(mod&&k==='c'&&sel.a){clip=poseNow(sel.a);toast('Pose copied');if(tab==='Pose')renderPanel();return}
+  if(mod&&k==='v'&&sel.a&&clip){if(playing)stop();for(const j of JOINTS)setKey(sel.a,j,clip[j]);commit();renderPanel();toast('Pose pasted');return}
+  if(mod)return;
+  if(e.key===' '&&!e.target.closest('button')){e.preventDefault();$('play').click()}
+  else if(k==='k'){if(playing)stop();addKeyHere()}
+  else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();deleteKeys()}
+  else if(k==='r')setTool('rotate');
+  else if(k==='t'){if(sel.a)sel.j='root';setTool('translate')}
+  else if(k==='v')setView(!camView);
+  else if(k==='f')focusSel();
+  else if(e.key==='Home'){if(playing)stop();setTime(0);renderPanel()}
+  else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){if(e.target.closest('[role=tab]'))return;e.preventDefault();const d=e.key==='ArrowRight'?1:-1;if(e.shiftKey)jumpKey(d);else{if(playing)stop();setTime(snap(cur+d*SNAP));renderPanel()}}
+});
+
+/* ---------- loop ---------- */
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;const clock=new T.Clock();let last=performance.now(),comp=null,cg=null,rec=null,shownT=-1;
+ren.setAnimationLoop(now=>{
+  const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(playing){cur+=dt;if(cur>=P.len){if(loop&&!rec)cur=0;else{cur=P.len;stop()}}movePH()}
+  applyActors(cur,reduce?0:clock.getElapsedTime());placeShotCam(cur);placeMarks();syncGizmo();
+  if(!camView)orbit.update();
+  draw();speech(cur);
+  if(comp){const dpr=ren.getPixelRatio();cg.drawImage(ren.domElement,box.x*dpr,box.y*dpr,box.w*dpr,box.h*dpr,0,0,comp.width,comp.height);drawBubbles(cg,comp.width,comp.height)}
+  if(tlDirty)renderTL();
+  if(slidersDirty)updateSliders();
+  if(cur+P.len*1e3!==shownT){shownT=cur+P.len*1e3;$('tnow').textContent=`${cur.toFixed(2)} / ${P.len.toFixed(2)} s`;if(!playing)hintNow()}
+});
+
+/* ---------- files and video ---------- */
+const dlCap=window.claude?.use?window.claude.use('downloads').catch(()=>null):Promise.resolve(null);
+async function saveFile(filename,blob){
+  const capd=await dlCap;
+  if(capd){try{await capd.save({filename,data:blob});toast(`Saved ${filename}`)}catch(e){const c=e&&e.code;toast(c==='declined'?'Download cancelled':c==='rate_limited'?'One moment, then try again':c==='host_unavailable'?'Open this page in a browser to download':'This view cannot download files')}return}
+  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast(`Saved ${filename}`);
+}
+const slug=()=>(P.title.trim()||'animation').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').toLowerCase()||'animation';
+function record(){
+  if(playing)stop();
+  const types=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'];
+  const mime=window.MediaRecorder&&types.find(m=>MediaRecorder.isTypeSupported(m));
+  if(!mime||!HTMLCanvasElement.prototype.captureStream)return toast('This browser cannot record video. Try Chrome, Edge or Firefox.');
+  setView(true);comp=document.createElement('canvas');comp.width=1280;comp.height=720;cg=comp.getContext('2d');
+  const chunks=[],r=new MediaRecorder(comp.captureStream(30),{mimeType:mime,videoBitsPerSecond:6e6});
+  r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  r.onstop=()=>{comp=null;$('recBadge').classList.remove('on');hintNow();if(!chunks.length)return toast('Nothing was recorded');saveFile(`${slug()}.${mime.includes('mp4')?'mp4':'webm'}`,new Blob(chunks,{type:mime.split(';')[0]}))};
+  $('recBadge').classList.add('on');r.start(250);cur=0;rec=r;playing=true;$('play').textContent='■ Stop';tc.detach();hintNow();toast('Recording. Press Stop any time to save what you have.');
+}
+
+/* ---------- character picker ---------- */
+let gallery=null;
+function sources(){
+  const out=[];
+  K.PRESETS.forEach(p=>out.push({group:'Samples',c:p.s}));
+  const curSt=read('charStudio2');if(curSt&&K.validate(curSt).ok)out.push({group:'Your characters',c:K.validate(curSt).character,note:'Open in the Studio now'});
+  (read('charStudioSaves')||[]).forEach(s=>{const v=K.validate(s);if(v.ok)out.push({group:'Your characters',c:v.character,note:'Saved'})});
+  (gallery||[]).forEach(g=>out.push({group:'Community gallery',c:g.character,note:'by '+g.by}));
+  return out;
+}
+function openPicker(){
+  if(P.cast.length>=6)return toast('An animation can have up to 6 characters');
+  const list=sources(),groups=['Your characters','Samples','Community gallery'];
+  $('pickSheet').innerHTML=`<header><h2>Add a character</h2><button class="b" data-close>Close</button></header>
+  ${groups.map(gname=>{const items=list.map((x,i)=>({...x,i})).filter(x=>x.group===gname);
+    return`<h2>${gname}</h2>${items.length?`<div class="pick">${items.map(x=>`<button data-pick="${x.i}"><img alt="" data-i="${x.i}"><span>${esc(x.c.name||'Unnamed')}</span>${x.note?`<small>${esc(x.note)}</small>`:''}</button>`).join('')}</div>`:
+      `<p class="note">${gname==='Your characters'?'Make one in <a href="index.html">Character Studio</a> and save it on its Saved tab.':gallery===null?'Loading…':'Nothing shared yet.'}</p>`}`}).join('')}
+  <h2>From a file</h2><label class="file">Open a character file<input type="file" id="pickFile" accept=".json,application/json"></label><p class="note">Only character files made in Character Studio work here.</p>`;
+  $('pickBox').classList.add('on');paintThumbs($('pickSheet'),list.map(x=>x.c));$('pickSheet').querySelector('[data-close]').focus();
+  if(gallery===null)fetch('characters/gallery.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{characters:[]}).catch(()=>({characters:[]})).then(j=>{
+    gallery=(Array.isArray(j.characters)?j.characters:[]).map(g=>({by:String(g&&g.by||'someone'),v:K.validate(g&&g.character,{share:true})})).filter(g=>g.v.ok).map(g=>({by:g.by,character:g.v.character})).reverse();
+    if($('pickBox').classList.contains('on'))openPicker()});
+}
+function addCast(c){
+  const used=P.cast.map(x=>valueAt(x.id,'pos',0)[0]);
+  const x=[0,-1.5,1.5,-3,3,-4.5].find(v=>!used.some(u=>Math.abs(u-v)<.6))??0,id=uid();
+  P.cast.push({id,character:K.clone(c)});P.tracks[id]={};setKey(id,'pos',[x,0,0],0);
+  $('pickBox').classList.remove('on');syncActors();select(id,'root');commit();toast(`${c.name||'Character'} joined. Click a body part to pose them.`);
+}
+$('pickBox').addEventListener('click',e=>{if(e.target===$('pickBox')||e.target.closest('[data-close]'))return $('pickBox').classList.remove('on');
+  const b=e.target.closest('[data-pick]');if(b)addCast(sources()[+b.dataset.pick].c)});
+$('pickBox').addEventListener('change',e=>{if(e.target.id!=='pickFile'||!e.target.files[0])return;e.target.files[0].text().then(x=>{let v={ok:false,errors:['This is not a character file.']};try{v=K.validate(JSON.parse(x))}catch(err){}
+  if(!v.ok)return toast(`Can't use that file: ${v.errors[0]}`);addCast(v.character)})});
+
+/* ---------- example: Theo walks over and waves, Mara waves back ---------- */
+function example(){
+  const keep=P;
+  P={v:1,title:'Hello in the park',set:'Park',len:8,cast:[{id:'mara',character:{...K.PRESETS[0].s,pose:'Stand'}},{id:'theo',character:{...K.PRESETS[1].s,held:'None',pose:'Stand'}}],tracks:{mara:{},theo:{}},cam:[]};
+  setKey('mara','pos',[-1.3,0,0],0);setKey('mara','rot',[0,.35,0],0);setKey('mara','expr','Smile',0);
+  setKey('mara','head',[0,0,0],0);setKey('mara','head',[0,0,0],1.4);setKey('mara','head',[0,.6,0],2.2);setKey('mara','rot',[0,.35,0],2.4);setKey('mara','rot',[0,1.1,0],3.2);
+  setKey('theo','pos',[5,0,.4],.3,'Linear');setKey('theo','pos',[1,0,.4],3);
+  setKey('theo','rot',[0,-1.45,0],0);setKey('theo','rot',[0,-1.45,0],3);setKey('theo','rot',[0,-1.2,0],3.4);setKey('theo','expr','Smile',0);
+  walkSteps('theo',.3,3,false);
+  const wave=(id,t0,sd)=>{const A=sd>0?'rA':'lA',E=sd>0?'rE':'lE';setKey(id,A,REST[A],t0);setKey(id,E,REST[E],t0);setKey(id,A,[0,0,2.5*sd],t0+.35);setKey(id,E,[0,0,.8*sd],t0+.35);
+    for(let i=1;i<=4;i++)setKey(id,E,[0,0,(i%2?.05:.8)*sd],t0+.35+i*.25);setKey(id,A,[0,0,2.5*sd],t0+1.35);setKey(id,A,REST[A],t0+1.8);setKey(id,E,REST[E],t0+1.8)};
+  wave('theo',3.3,1);setKey('theo','expr','Grin',3.3);sayThis('theo','Morning, Mara!',3.4);
+  setKey('mara','expr','Laugh',5.3);wave('mara',5.3,-1);sayThis('mara','Theo! Good morning!',5.4);
+  setKey('mara','waist',[0,0,0],5.3);setKey('mara','waist',[-.12,0,0],5.8);setKey('mara','waist',[0,0,0],7);
+  setKey('theo','head',[0,0,0],5.2);setKey('theo','head',[0,0,.15],5.8);setKey('theo','head',[0,0,0],6.6);
+  setKey('cam','cam',{p:[0,2.6,12],l:[1,1,0]},0);setKey('cam','cam',{p:[-.5,2,8.5],l:[0,1.1,0]},2.9,'Hold');
+  setKey('cam','cam',{p:[-.6,1.7,4.2],l:[1,1.35,0]},3);setKey('cam','cam',{p:[-.4,1.65,3.8],l:[1,1.4,0]},5.1,'Hold');
+  setKey('cam','cam',{p:[1.2,1.6,3.8],l:[-1.3,1.35,0]},5.2);setKey('cam','cam',{p:[1,1.6,3.4],l:[-1.3,1.35,0]},6.9);setKey('cam','cam',{p:[0,1.9,6.5],l:[0,1.2,0]},8);
+  const out=P;P=keep;return out;
+}
+
+/* ---------- start ---------- */
+thumbOf=K.thumbnailer(T);
+let start=null;try{const saved=read('animatorProject');if(saved)start=cleanProject(saved)}catch(e){}
+P=start||example();prevJSON=JSON.stringify(P);
+refresh(true);fit();setTime(0);
+if(!read('animatorHelpDone'))$('helpCard').classList.add('on');
+}
+}
+</script>
+</body>
+</html>

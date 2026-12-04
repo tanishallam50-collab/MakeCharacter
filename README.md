@@ -1,11 +1,12 @@
 # MakeCharacter
 
-Two browser tools that share the same characters:
+Three browser tools that share the same characters:
 
 - **Character Studio** (`index.html`): design a 3D character.
-- **Cutscene Editor** (`cutscene.html`): put your characters in a short movie and export it as a video.
+- **Animator** (`animator.html`): a keyframe animation editor. Pose each joint, keyframe it on a timeline, and the characters move smoothly from keyframe to keyframe.
+- **Storyboard editor** (`cutscene.html`): the simple way to make a movie from ready-made shots.
 
-Both are plain HTML files built with [three.js](https://threejs.org/), with no build step. Open `index.html`, or serve the folder (for example `python3 -m http.server`) so the community gallery can load.
+All three are plain HTML files built with [three.js](https://threejs.org/), with no build step. Open `index.html`, or serve the folder (for example `python3 -m http.server`) so the community gallery can load.
 
 ## Putting the site online (one-time)
 
@@ -28,7 +29,22 @@ To remove a character from the gallery, delete its entry from `characters/galler
 
 Note: the check proves a character is something Studio could have made. It can't prove someone pressed the buttons themselves, but a hand-written file that passes is the same as one made in the Studio.
 
-## Cutscene Editor
+## Animator
+
+- **Free 3D view of the whole map.** Drag to look around, right-drag to slide, scroll to zoom, or press Focus. Switch to **Camera view** to see exactly what the movie camera sees.
+- **Pose joints directly.** Click a body part (or its dot) and drag the rotate rings. You can pose the head, waist, shoulders, elbows, hips and knees. Pick **Whole body** to move or turn the whole character. Degree sliders are there for exact values.
+- **Keyframes.** Every change is keyframed at the red playhead. Move the playhead and pose again. When the animation plays, each joint blends smoothly from one keyframe to the next.
+- **Timeline.** It has a row for the movie camera, one per character, and one per joint for the selected character. Click or drag to scrub. Drag keyframes ◆ to change their timing, Shift-click to select several, double-click to add one, and press Delete to remove.
+- **Easing per keyframe:** smooth, linear, speed up, slow down, hold (a sudden jump, good for camera cuts), bounce and elastic.
+- **Helpers:**
+  - a pose library: stand, wave, point, hero, cheer, think, shrug, dance, run, sit, bow and T-pose
+  - copy, paste and mirror pose
+  - **Add walk steps**, which swings the legs and arms between two body-move keyframes
+  - feelings (facial expressions) and speech bubbles on their own tracks
+- **Movie camera keyframes,** taken from your current view.
+- Undo and redo, keyboard shortcuts, save and open animation files, record a video (WebM), and an example to start from. Work also saves itself in the browser.
+
+## Storyboard editor
 
 - **Cast:** up to 5 characters, from your own saved characters, the samples, the community gallery, or a character file.
 - **Set:** Studio, Park, City night, Beach, Living room or Space.

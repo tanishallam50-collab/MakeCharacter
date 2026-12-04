@@ -156,7 +156,7 @@ function create(T){
     if(!dress&&st.bottom==='Long skirt')sk(.15*w*thick,.32*w*thick,.86*lg,hipY-.39*lg,botM);
     if(dress)sk(.15*w*thick,.3*w*thick,.55*lg,hipY-.22*lg,slvM);
     /* upper body */
-    const ub=new T.Group();ub.position.y=hipY-.93;body.add(ub);rig.ub=ub;
+    const waist=new T.Group();waist.position.y=hipY;body.add(waist);rig.waist=waist;const ub=new T.Group();ub.position.y=-.93;waist.add(ub);rig.ub=ub;
     const pr=.13*w*(.85+st.hips*.35)*(1+ch*.25);
     ad(ub,mesh(sph(pr,24,16),dress?slvM:legTop===skin&&!st.bottom.includes('kirt')?skin:legTop===skin?botM:legTop,[0,.98,0]),1.05,.6,.65);
     const tr=.15*w*thick*(1+mu*.08),zs=.68*(1+ch*.28),front=tr*zs;
@@ -354,14 +354,17 @@ function create(T){
   const tmp=new T.Vector3(),tmp2=new T.Vector3();
   function pose(fig,rig,st,t,name){
     const pn=name||st.pose,p=P[pn]||P.Stand,s=Math.sin;
+    /* 'Custom': joints are set by the caller (the animator); only small life details run here */
+    if(pn!=='Custom'){
     for(const k of ['lA','rA','lE','rE','lL','rL','lK','rK']){const r=p[k]||[0,0,0];rig[k].piv.rotation.set(...r)}
-    rig.body.rotation.set(0,0,0);rig.body.position.set(0,0,0);rig.head.rotation.set(0,s(t*.7)*.06,0);
+    rig.body.rotation.set(0,0,0);rig.body.position.set(0,0,0);rig.waist.rotation.set(0,0,0);rig.head.rotation.set(0,s(t*.7)*.06,0);
     if(pn==='Wave')rig.rE.piv.rotation.z=.4+s(t*6)*.35;
     if(pn==='Walk'){const a=s(t*3);rig.lA.piv.rotation.x=a*.5;rig.rA.piv.rotation.x=-a*.5;rig.lL.piv.rotation.x=-a*.42;rig.rL.piv.rotation.x=a*.42;rig.lK.piv.rotation.x=Math.max(0,a)*.6;rig.rK.piv.rotation.x=Math.max(0,-a)*.6;rig.body.position.y=Math.abs(s(t*3))*.015}
     if(pn==='Cheer'){rig.body.position.y=Math.abs(s(t*5))*.03;rig.lA.piv.rotation.z=-2.7+s(t*5)*.15;rig.rA.piv.rotation.z=2.7-s(t*5)*.15}
     if(pn==='Dance'){const a=s(t*4);rig.lA.piv.rotation.z=-1.2-a*.6;rig.rA.piv.rotation.z=1.2-a*.6;rig.body.rotation.z=a*.07;rig.body.position.y=Math.abs(s(t*4))*.02;rig.lK.piv.rotation.x=Math.max(0,a)*.35;rig.rK.piv.rotation.x=Math.max(0,-a)*.35;rig.head.rotation.z=-a*.12}
     if(pn==='Think')rig.head.rotation.set(.12,.15,.1);
     if(pn==='Shrug')rig.head.rotation.z=.15;
+    }
     rig.ub.scale.y=1+s(t*2)*.004;
     const bl=(t%3.7)<.13?.08:1;for(const e of rig.eyes)e.scale.y=bl;
     if(rig.halo)rig.halo.position.y=.22+s(t*2)*.01;
