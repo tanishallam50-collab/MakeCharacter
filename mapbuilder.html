@@ -65,12 +65,6 @@ h3{font:600 12.5px var(--font);color:var(--soft);margin:14px 0 6px;text-transfor
 .card.on{display:block}
 .card ol{margin:6px 0 8px;padding-left:20px}
 .card li{margin:3px 0}
-.hud{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;padding:6px 12px;border-radius:3px;font-weight:500;display:none;white-space:nowrap}
-.hud.on{display:block}
-.banner{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:16px 20px;border-radius:4px;text-align:center;display:none}
-.banner.on{display:block}
-.banner b{display:block;font-size:20px;margin-bottom:4px}
-.flash{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s}
 .row{margin:0 0 9px}
 .lab{display:flex;justify-content:space-between;gap:6px;font-size:12.5px;color:var(--soft);margin-bottom:3px}
 .lab b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
@@ -113,14 +107,13 @@ kbd{font:600 11.5px var(--font);border:1px solid var(--line);border-bottom-width
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:3px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60;max-width:90vw}
 .toast.on{opacity:1}
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,.file:focus-within{outline:2px solid var(--acc);outline-offset:1px}
-.playing .left,.playing .right{pointer-events:none;opacity:.5}
 @media(max-width:900px){
 body{overflow:auto}
 .app{display:block;height:auto}
 .view{height:60svh}
 .left,.right{border:0;border-top:1px solid var(--line);max-height:none}
 }
-@media(prefers-reduced-motion:reduce){.toast,.flash{transition:none}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
 </style>
 </head>
 <body>
@@ -158,22 +151,19 @@ body{overflow:auto}
     <button class="b" id="helpBtn">How to</button>
   </div>
   <aside class="left" aria-label="Insert and explorer">
-    <div class="tabs" role="tablist" id="ltabs"><button role="tab" data-lt="Insert" aria-selected="true">Insert</button><button role="tab" data-lt="Explorer" aria-selected="false">Explorer</button></div>
+    <div class="tabs" role="tablist" id="ltabs"><button role="tab" data-lt="Insert" aria-selected="true">Insert</button><button role="tab" data-lt="Explorer" aria-selected="false">Explorer</button><button role="tab" data-lt="Story" aria-selected="false">Story</button></div>
     <div class="pane" id="lpane"></div>
   </aside>
   <div class="view" id="view">
     <div class="msg" id="msg">Setting up the builder…</div>
     <div class="hint" id="hint"></div>
-    <div class="hud" id="hud"></div>
-    <div class="banner" id="banner"><b id="bannerT">Finished</b><span id="bannerS"></span><div class="acts" style="justify-content:center;margin-top:10px"><button class="b" id="again">Play again</button><button class="b main" id="stopBtn2">Back to building</button></div></div>
-    <div class="flash" id="flash"></div>
     <div class="card" id="help" role="dialog" aria-label="How to build">
       <h2>How to build a map</h2>
       <ol>
         <li><b>Insert</b> something from the left. It appears in front of you.</li>
         <li><b>Drag it</b> to slide it along the ground, or use <b>Move</b>, <b>Resize</b> and <b>Rotate</b>.</li>
         <li>Pick its <b>colour</b> and <b>material</b> on the right.</li>
-        <li>Press <b>Play</b> to walk around your map.</li>
+        <li>Press <b>Play</b> to play your map as a game: drive, fight and follow the <b>Story</b>.</li>
       </ol>
       <p class="note">Look around: right-drag, or drag empty space. Fly: <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, <kbd>Q</kbd> down, <kbd>E</kbd> up. Scroll to zoom. <kbd>F</kbd> jumps to what's selected.</p>
       <div class="acts"><button class="b main" id="helpOk">Got it</button></div>
@@ -221,7 +211,7 @@ const pivot=new T.Object3D();scene.add(pivot);
 
 /* ---------- map state ---------- */
 let world={sky:'Day',time:14,fog:.15,shadows:true,bright:1},title='My map';
-let sel=[],tool='move',space='world',snap=.5,rsnap=15*DEG,showGrid=true,ltab='Insert',playing=null;
+let sel=[],tool='move',space='world',snap=.5,rsnap=15*DEG,showGrid=true,ltab='Insert';
 const expanded=new Set();
 const partOf=o=>o&&o.userData.part;
 const isPart=o=>!!partOf(o);
@@ -230,10 +220,11 @@ function serial(o){
   if(p.shape==='Group')p.children=o.children.filter(isPart).map(serial);
   return p;
 }
-const toMap=()=>({v:1,title,world:{...world},parts:root.children.filter(isPart).map(serial)});
+let story={steps:[],end:''};
+const toMap=()=>({v:1,title,world:{...world},parts:root.children.filter(isPart).map(serial),story:JSON.parse(JSON.stringify(story))});
 const countParts=()=>{let k=0;root.traverse(o=>{if(isPart(o))k++});return k};
 function clearRoot(){for(const o of [...root.children]){root.remove(o);kit.dispose(o)}}
-function loadMap(m){clearRoot();sel=[];title=m.title;world={...m.world};kit.buildMap(m,root,{editor:true});applyWorld();$('title').value=title;afterSel();renderLeft()}
+function loadMap(m){clearRoot();sel=[];title=m.title;world={...m.world};story=m.story?JSON.parse(JSON.stringify(m.story)):{steps:[],end:''};kit.buildMap(m,root,{editor:true});applyWorld();$('title').value=title;afterSel();renderLeft()}
 function applyWorld(){
   const L=kit.lighting(world);scene.background=kit.skyTexture(...L.sky);scene.fog=L.fog?new T.Fog(kit.lin(L.fog[0]),L.fog[1],L.fog[2]):null;
   hemi.color.set(L.hemi[0]);hemi.groundColor.set(L.hemi[1]);hemi.intensity=L.hemi[2];sun.color.set(L.key[0]);sun.intensity=L.key[1];fill.color.set(L.fill[0]);fill.intensity=L.fill[1];
@@ -275,7 +266,7 @@ function selCenter(){const b=new T.Box3();for(const o of sel)b.expandByObject(o)
 function canScale(){return sel.length===1&&sel[0].isMesh&&partOf(sel[0]).shape!=='Light'}
 function syncGizmo(){
   if(tc.dragging)return;
-  tc.detach();if(playing||tool==='select'||!sel.length)return;
+  tc.detach();if(tool==='select'||!sel.length)return;
   if(tool==='scale'&&!canScale())return;
   if(sel.length===1){tc.attach(sel[0])}else{pivot.position.copy(selCenter());pivot.rotation.set(0,0,0);pivot.updateMatrixWorld();tc.attach(pivot)}
   tc.setMode(tool==='move'?'translate':tool==='rotate'?'rotate':'scale');tc.setSpace(space==='local'||tool==='scale'?'local':'world');
@@ -316,7 +307,6 @@ const el=ren.domElement;
 el.addEventListener('contextmenu',e=>e.preventDefault());
 el.addEventListener('pointerdown',e=>{
   el.focus({preventScroll:true});
-  if(playing){drag={kind:'look',x:e.clientX,y:e.clientY};el.setPointerCapture(e.pointerId);return}
   if(e.button===2){drag={kind:'look',x:e.clientX,y:e.clientY};el.setPointerCapture(e.pointerId);return}
   if(e.button===1){drag={kind:'pan',x:e.clientX,y:e.clientY};el.setPointerCapture(e.pointerId);e.preventDefault();return}
   if(e.button!==0||tc.axis!==null)return;
@@ -333,7 +323,7 @@ el.addEventListener('pointerdown',e=>{
 el.addEventListener('pointermove',e=>{
   if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;
-  if(drag.kind==='look'){if(playing){playCam.yaw-=dx*.006;playCam.pitch=Math.max(-.2,Math.min(1.2,playCam.pitch+dy*.005))}else{yaw-=dx*.005;pitch=Math.max(-1.5,Math.min(1.5,pitch-dy*.005))}drag.x=e.clientX;drag.y=e.clientY}
+  if(drag.kind==='look'){yaw-=dx*.005;pitch=Math.max(-1.5,Math.min(1.5,pitch-dy*.005));drag.x=e.clientX;drag.y=e.clientY}
   else if(drag.kind==='pan'){const r=V(Math.cos(yaw),0,-Math.sin(yaw)),u=V(0,1,0);cam.position.addScaledVector(r,-dx*.04).addScaledVector(u,dy*.04);drag.x=e.clientX;drag.y=e.clientY}
   else if(drag.kind==='part'&&drag.moved){
     setPtr(e);const hit=surfaceHit(sel);if(!hit)return;
@@ -345,7 +335,7 @@ el.addEventListener('pointermove',e=>{
 });
 const endDrag=()=>{if(!drag)return;if(drag.kind==='part'&&drag.moved){commit();renderRight()}if(drag.kind==='look'&&drag.empty&&!drag.moved&&!drag.shift&&sel.length)select([]);drag=null};
 el.addEventListener('pointerup',endDrag);el.addEventListener('pointercancel',endDrag);
-el.addEventListener('wheel',e=>{e.preventDefault();if(playing){playCam.dist=Math.max(2.5,Math.min(30,playCam.dist*(1+Math.sign(e.deltaY)*.1)));return}cam.position.addScaledVector(camFwd(),-Math.sign(e.deltaY)*(e.shiftKey?6:2.5))},{passive:false});
+el.addEventListener('wheel',e=>{e.preventDefault();cam.position.addScaledVector(camFwd(),-Math.sign(e.deltaY)*(e.shiftKey?6:2.5))},{passive:false});
 
 /* ---------- inserting ---------- */
 function placePoint(){ray.setFromCamera(new T.Vector2(0,0),cam);const h=ray.intersectObjects(pickable(),false)[0];if(h&&h.distance<120)return h.point;const p=V();if(ray.ray.intersectPlane(groundPlane,p)&&p.distanceTo(cam.position)<120)return p;return cam.position.clone().addScaledVector(camFwd(),20).setY(0)}
@@ -359,6 +349,16 @@ function insertData(p){
 }
 const newPart=shape=>({id:MK.uid(),name:MK.SHAPE_NAMES[shape],shape,pos:[0,0,0],rot:[0,0,0],size:[...MK.SHAPE_SIZE[shape]],color:shape==='Light'?'#ffe2a8':shape==='Sign'?'#f2f2f2':'#a3a2a5',mat:shape==='Light'?'Neon':'Plastic',transp:0,effect:'None',motion:'None',speed:1,text:shape==='Sign'?'Hello!':undefined});
 const insertShape=sh=>insertData(newPart(sh));
+const PRE=K.PRESETS.map(x=>({...x.s,pose:'Stand'}));
+const npcData=role=>({...newPart('NPC'),name:role==='Enemy'?'Enemy':'Friend',role,health:role==='Enemy'?60:100,weapon:role==='Enemy'?'Pistol':'None',skill:'Normal',lines:role==='Enemy'?[]:['Hi there!'],char:role==='Enemy'?{...PRE[3],name:'Enemy',topColor:'#2a2b30',hat:'Beanie',held:'None'}:PRE[1]});
+const vehData=kind=>({...newPart('Vehicle'),name:kind,kind,size:[...MK.VEHICLES[kind].size],color:{Car:'#d9411e',Truck:'#4a90d9',Kart:'#34c759'}[kind],top:MK.VEHICLES[kind].top});
+const pickData=kind=>({...newPart('Pickup'),name:kind,kind});
+const GAME_ITEMS={Friendly:()=>npcData('Friendly'),Enemy:()=>npcData('Enemy'),Car:()=>vehData('Car'),Truck:()=>vehData('Truck'),Kart:()=>vehData('Kart'),
+  Pistol:()=>pickData('Pistol'),Rifle:()=>pickData('Rifle'),Shotgun:()=>pickData('Shotgun'),Health:()=>pickData('Health'),Ammo:()=>pickData('Ammo'),Coin:()=>pickData('Coin'),Key:()=>pickData('Key'),
+  Zone:()=>({...newPart('Zone'),name:'Zone'}),
+  Crate:()=>({...newPart('Block'),name:'Crate',size:[1,1,1],color:'#a0703c',mat:'Planks',movable:true}),
+  Barrel:()=>({...newPart('Cylinder'),name:'Barrel',size:[.8,1.1,.8],color:'#c4281c',mat:'Metal',movable:true})};
+const GAME_LABEL={Friendly:'Friendly character',Enemy:'Enemy',Car:'Car',Truck:'Truck',Kart:'Kart',Pistol:'Pistol',Rifle:'Rifle',Shotgun:'Shotgun',Health:'Health pack',Ammo:'Ammo',Coin:'Coin',Key:'Key',Zone:'Zone',Crate:'Crate',Barrel:'Barrel'};
 const insertModel=nm=>insertData(MK.model(nm));
 
 /* thumbnails for the insert panel, drawn once by a small second renderer */
@@ -367,7 +367,7 @@ function thumb(kind,name){
   const key=kind+':'+name;if(thumbs[key])return thumbs[key];
   if(!tren){tren=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});tren.setPixelRatio(1);tren.setSize(128,128);tren.outputEncoding=T.sRGBEncoding;
     tscene=new T.Scene();tscene.add(new T.HemisphereLight(0xffffff,0x777777,1));const d=new T.DirectionalLight(0xffffff,.9);d.position.set(3,6,4);tscene.add(d);tcam=new T.PerspectiveCamera(30,1,.05,200)}
-  const o=kit.buildPart(kind==='shape'?{...newPart(name),pos:[0,0,0]}:MK.model(name),{editor:true,noLights:true});tscene.add(o);
+  const o=kit.buildPart(kind==='shape'?{...newPart(name),pos:[0,0,0]}:kind==='game'?MK.clean({parts:[GAME_ITEMS[name]()]}).parts[0]:MK.model(name),{editor:true,noLights:true});tscene.add(o);
   const b=new T.Box3().setFromObject(o),s=b.getBoundingSphere(new T.Sphere());
   tcam.position.copy(s.center).add(V(1,.75,1.25).normalize().multiplyScalar(s.radius*3.6));tcam.lookAt(s.center);tcam.near=s.radius*.5;tcam.far=s.radius*10;tcam.updateProjectionMatrix();
   tren.render(tscene,tcam);thumbs[key]=tren.domElement.toDataURL();tscene.remove(o);kit.dispose(o);return thumbs[key];
@@ -381,6 +381,7 @@ function insertHTML(){
   const shapes=MK.SHAPES.filter(s=>ok(MK.SHAPE_NAMES[s]));
   let h=`<input type="text" id="search" placeholder="Search parts and models" value="${esc(query)}" aria-label="Search parts and models">`;
   if(shapes.length)h+=`<h3>Parts</h3><div class="grid">${shapes.map(s=>`<button data-shape="${s}" title="Add a ${esc(MK.SHAPE_NAMES[s].toLowerCase())}"><img alt="" data-th="shape:${s}"><span>${esc(MK.SHAPE_NAMES[s])}</span></button>`).join('')}</div>`;
+  {const l=Object.keys(GAME_ITEMS).filter(n=>ok(GAME_LABEL[n]));if(l.length)h+=`<h3>Game</h3><div class="grid">${l.map(n=>`<button data-game="${n}" title="Add a ${esc(GAME_LABEL[n].toLowerCase())}"><img alt="" data-th="game:${n}"><span>${esc(GAME_LABEL[n])}</span></button>`).join('')}</div>`}
   for(const[g,list]of Object.entries(MK.MODEL_GROUPS)){const l=list.filter(ok);if(l.length)h+=`<h3>${g}</h3><div class="grid">${l.map(n=>`<button data-model="${esc(n)}" title="Add a ${esc(n.toLowerCase())}"><img alt="" data-th="model:${esc(n)}"><span>${esc(n)}</span></button>`).join('')}</div>`}
   h+=`<p class="note">New things appear where you're looking. Models are groups of parts: select one and press Ungroup to change its pieces.</p>`;
   return h;
@@ -392,17 +393,59 @@ function explorerHTML(){
     if(isG&&open)walk(o.children,depth+1)}})(root.children,0);
   return`<p class="note">Everything in your map. Click to select, Shift-click for more, double-click to fly to it.</p><ul class="ex">${rows.join('')||'<li class="note">Nothing yet. Add something from Insert.</li>'}</ul><p class="note">${countParts()} of ${MK.LIMIT} parts used.</p>`;
 }
+function partsOf(shape,filter=()=>true){const out=[];root.traverse(o=>{const p=partOf(o);if(p&&p.shape===shape&&filter(p))out.push(p)});return out}
+const DONE_LABEL={None:'Nothing (just the dialogue)',Zone:'Player reaches a zone',Talk:'Player talks to someone',Defeat:'Player defeats enemies',Drive:'Player gets in a car',Collect:'Player picks something up',Wait:'Some time passes'};
+function storyHTML(){
+  const opts=(list,cur,first)=>`${first?`<option value="${first[0]}" ${cur===first[0]?'selected':''}>${esc(first[1])}</option>`:''}${list.map(p=>`<option value="${esc(p.id)}" ${p.id===cur?'selected':''}>${esc(p.name)}</option>`).join('')}`;
+  const targets=(st,I)=>{
+    if(st.done==='Zone'){const l=partsOf('Zone');return l.length?`<select data-st="target" data-i="${I}">${opts(l,st.target)}</select>`:'<p class="note">Add a Zone from Insert → Game first.</p>'}
+    if(st.done==='Talk'){const l=partsOf('NPC');return l.length?`<select data-st="target" data-i="${I}">${opts(l,st.target)}</select>`:'<p class="note">Add a character from Insert → Game first.</p>'}
+    if(st.done==='Defeat')return`<select data-st="target" data-i="${I}">${opts(partsOf('NPC',p=>p.role==='Enemy'),st.target,['all','Every enemy'])}</select>`;
+    if(st.done==='Drive')return`<select data-st="target" data-i="${I}">${opts(partsOf('Vehicle'),st.target,['any','Any car'])}</select>`;
+    if(st.done==='Collect')return`<select data-st="target" data-i="${I}">${opts(partsOf('Pickup'),st.target,['any','Any pickup'])}</select>`;
+    if(st.done==='Wait')return`<label class="lab" style="display:block">Seconds<input type="number" min="1" max="300" step="1" data-st="secs" data-i="${I}" value="${st.secs}" style="width:100%"></label>`;
+    return'';
+  };
+  return`<h2>Story</h2><p class="note">When someone plays your map, these steps happen in order. Each step can start with some dialogue, then shows a goal until the player does it.</p>
+  ${story.steps.map((st,i)=>{return`<div style="border:1px solid var(--line);border-radius:3px;padding:8px;margin-bottom:8px">
+    <div style="display:flex;align-items:center;gap:4px;margin-bottom:6px"><b style="flex:1">Step ${i+1}</b><button class="b" data-sa="up" data-i="${i}" aria-label="Move step ${i+1} up" ${i?'':'disabled'}>Up</button><button class="b" data-sa="down" data-i="${i}" aria-label="Move step ${i+1} down" ${i<story.steps.length-1?'':'disabled'}>Down</button><button class="b" data-sa="del" data-i="${i}" aria-label="Delete step ${i+1}">Delete</button></div>
+    <div style="font-size:12.5px;color:var(--soft);margin-bottom:3px">Dialogue first, one line each, like <i>Mara: Hello!</i></div><textarea data-st="say" data-i="${i}" rows="3" style="width:100%;font:13px var(--font);border:1px solid var(--line);border-radius:3px;padding:6px;background:var(--bg);color:var(--ink)">${esc(st.say.map(l=>(l.who?l.who+': ':'')+l.text).join('\n'))}</textarea>
+    <div class="lab" style="margin-top:6px">Goal shown on screen</div><input type="text" data-st="goal" data-i="${i}" maxlength="90" value="${esc(st.goal)}" placeholder="e.g. Find the key" style="width:100%">
+    <div class="lab" style="margin-top:6px">Done when</div><select data-st="done" data-i="${i}" style="width:100%">${MK.STEP_DONE.map(d=>`<option value="${d}" ${d===st.done?'selected':''}>${DONE_LABEL[d]}</option>`).join('')}</select>
+    <div style="margin-top:6px">${targets(st,i)}</div><p class="note">${esc(MK.STEP_HELP[st.done])}</p></div>`}).join('')}
+  <div class="acts"><button class="b main" data-sa="add" data-i="0">+ Add a step</button></div>
+  <div class="lab" style="margin-top:10px">Message when the story is finished</div><input type="text" data-st="end" data-i="0" maxlength="160" value="${esc(story.end)}" placeholder="e.g. You saved the town!" style="width:100%">
+  <p class="note">No steps? Then playing is free roam: drive, explore and fight.</p>`;
+}
+function storyAct(a,i){
+  const S=story.steps;
+  if(a==='add')S.push({goal:'',done:'None',target:'',secs:5,say:[]});
+  if(a==='del')S.splice(i,1);
+  if(a==='up'&&i>0)[S[i-1],S[i]]=[S[i],S[i-1]];
+  if(a==='down'&&i<S.length-1)[S[i+1],S[i]]=[S[i],S[i+1]];
+  story=MK.cleanStory(story);commit();renderLeft();
+}
+$('lpane').addEventListener('change',e=>{
+  const t=e.target,k=t.dataset.st;if(!k)return;const st=story.steps[+t.dataset.i];
+  if(k==='end')story.end=t.value;
+  else if(st){if(k==='say')st.say=t.value.split('\n').map(l=>{const m=l.match(/^\s*([^:]{1,30}):\s*(.+)$/);return m?{who:m[1].trim(),text:m[2].trim()}:{who:'',text:l.trim()}}).filter(l=>l.text);
+    else if(k==='done'){st.done=t.value;st.target=t.value==='Defeat'?'all':t.value==='Drive'||t.value==='Collect'?'any':''}
+    else if(k==='secs')st.secs=+t.value;else st[k]=t.value}
+  story=MK.cleanStory(story);commit();if(k==='done')renderLeft();
+});
 function renderLeft(){
   document.querySelectorAll('#ltabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.lt===ltab));
-  const y=$('lpane').parentElement.scrollTop;$('lpane').innerHTML=ltab==='Insert'?insertHTML():explorerHTML();$('lpane').parentElement.scrollTop=y;
+  const y=$('lpane').parentElement.scrollTop;$('lpane').innerHTML=ltab==='Insert'?insertHTML():ltab==='Story'?storyHTML():explorerHTML();$('lpane').parentElement.scrollTop=y;
   if(ltab==='Insert'){paintThumbs();const s=$('search');if(s&&document.activeElement!==s&&query)s.focus()}
 }
 $('ltabs').onclick=e=>{const b=e.target.closest('[data-lt]');if(b){ltab=b.dataset.lt;renderLeft()}};
 $('lpane').addEventListener('input',e=>{if(e.target.id==='search'){query=e.target.value;const pos=e.target.selectionStart;renderLeft();const s=$('search');s.focus();s.setSelectionRange(pos,pos)}});
 $('lpane').addEventListener('click',e=>{
-  if(playing)return;const b=e.target.closest('button');if(!b)return;
+  const b=e.target.closest('button');if(!b)return;
   if(b.dataset.shape)return insertShape(b.dataset.shape);
   if(b.dataset.model)return insertModel(b.dataset.model);
+  if(b.dataset.game)return insertData(GAME_ITEMS[b.dataset.game]());
+  if(b.dataset.sa)return storyAct(b.dataset.sa,+b.dataset.i);
   const li=b.closest('li[data-id]');if(!li)return;const o=byId(li.dataset.id);if(!o)return;const p=partOf(o);
   if(b.dataset.tw!==undefined){expanded.has(p.id)?expanded.delete(p.id):expanded.add(p.id);renderLeft();return}
   if(b.dataset.hide!==undefined){p.hidden=!p.hidden;o.visible=!p.hidden;if(p.hidden)sel=sel.filter(x=>x!==o);commit();afterSel();renderLeft();return}
@@ -422,22 +465,40 @@ function partProps(p,multi){
   if(p.shape!=='Light'||multi){h+=`<h3>Colour</h3>${colourBox(multi?null:p.color)}<h3>Material</h3>${matBox(multi?null:p.mat,multi?null:p.color)}`;
     h+=`<div class="row" style="margin-top:10px"><div class="lab"><span>See-through</span><b id="trV">${Math.round((p.transp||0)*100)}%</b></div><input type="range" data-prop="transp" min="0" max="1" step=".05" value="${p.transp||0}"></div>`}
   else h+=`<h3>Light colour</h3>${colourBox(p.color)}`;
+  if(!MK.NOT_MOVABLE.includes(p.shape))h+=`<label class="chk"><input type="checkbox" data-prop="movable" ${p.movable?'checked':''}> Movable (falls, and can be pushed, shot or driven into)</label>`;
   h+=`<label class="chk"><input type="checkbox" data-prop="collide" ${p.collide===false?'':'checked'}> Solid (players can't walk through it)</label>`;
   h+=`<h3>When a player touches it</h3><select data-prop="effect">${MK.EFFECTS.map(x=>`<option ${x===p.effect?'selected':''}>${x}</option>`).join('')}</select><p class="note">${esc(MK.EFFECT_HELP[p.effect]||'')}</p>`;
   h+=`<h3>Movement while playing</h3><select data-prop="motion">${MK.MOTIONS.map(x=>`<option ${x===p.motion?'selected':''}>${x}</option>`).join('')}</select>`;
   if(p.motion&&p.motion!=='None')h+=`<div class="row" style="margin-top:6px"><div class="lab"><span>Speed</span><b>${p.speed}x</b></div><input type="range" data-prop="speed" min=".2" max="5" step=".1" value="${p.speed}"></div>`;
   return h;
 }
+const sel1=(k,list,cur,label=x=>x)=>`<select data-gp="${k}" style="width:100%">${list.map(x=>`<option value="${esc(x)}" ${x===cur?'selected':''}>${esc(label(x))}</option>`).join('')}</select>`;
+function gameProps(p){
+  if(p.shape==='NPC'){
+    const looks=playChoices();
+    return`<h3>Looks like</h3><select data-gp="char" style="width:100%"><option value="-1">${esc(p.char?p.char.name:'Plain')} (current)</option>${looks.map((c,i)=>`<option value="${i}">${esc(c.label)}</option>`).join('')}</select>
+    <h3>Role</h3>${sel1('role',MK.ROLES,p.role,r=>r==='Enemy'?'Enemy (attacks the player)':'Friendly (talks to the player)')}
+    <div class="row" style="margin-top:8px"><div class="lab"><span>Health</span><b>${p.health}</b></div><input type="range" data-gp="health" min="10" max="500" step="10" value="${p.health}"></div>
+    <h3>Weapon</h3>${sel1('weapon',MK.WEAPONS,p.weapon,w=>w==='None'?(p.role==='Enemy'?'None (punches up close)':'None'):w)}
+    ${p.role==='Enemy'?`<h3>Skill</h3>${sel1('skill',MK.SKILLS,p.skill,s=>s+({Easy:' (misses a lot)',Normal:'',Hard:' (good aim)'}[s]))}`:''}
+    <h3>${p.role==='Enemy'?'Shouts when they spot you':'Says when you talk to them'} (one line each)</h3><textarea data-gp="lines" rows="4" style="width:100%;font:13px var(--font);border:1px solid var(--line);border-radius:3px;padding:6px;background:var(--bg);color:var(--ink)">${esc(p.lines.join('\n'))}</textarea>
+    <p class="note">${p.role==='Enemy'?'Enemies chase and attack the player when they see them, and fall over when defeated.':'Players walk up and press E to talk. Use them in the Story tab.'}</p>`}
+  if(p.shape==='Vehicle')return`<h3>Type</h3>${sel1('kind',Object.keys(MK.VEHICLES),p.kind)}<h3>Colour</h3>${colourBox(p.color)}
+    <div class="row" style="margin-top:8px"><div class="lab"><span>Top speed</span><b>${Math.round(p.top*3.6)} km/h</b></div><input type="range" data-gp="top" min="8" max="60" step="1" value="${p.top}"></div><p class="note">Players press E next to it to get in. W A S D to drive, Space to brake.</p>`;
+  if(p.shape==='Pickup')return`<h3>Gives the player</h3>${sel1('kind',MK.PICKUPS,p.kind,k=>({Pistol:'A pistol',Rifle:'A rifle',Shotgun:'A shotgun',Health:'Health back',Ammo:'More ammo',Coin:'A coin (counted on screen)',Key:'A key (for the story)'}[k]))}<p class="note">Picked up by walking into it.</p>`;
+  if(p.shape==='Zone')return`<h3>Size (m)</h3>${xyz('size',p.size,snap||.1)}<p class="note">Zones are invisible when playing. In the Story tab, a step can wait until the player reaches one.</p>`;
+  return'';
+}
 function renderRight(){
   const y=$('rpane').parentElement.scrollTop;let h='';
-  if(playing)h=`<h2>Playing</h2><p class="note">Press Stop or Esc to go back to building.</p>`;
-  else if(!sel.length)h=worldHTML();
+  if(!sel.length)h=worldHTML();
   else if(sel.length>1){const p=partOf(sel.find(o=>!isG(o))||sel[0]);
     h=`<h2>${sel.length} selected</h2><p class="note">Changes below apply to all of them.</p><div class="acts"><button class="b" data-act="group">Group them</button><button class="b" data-act="del">Delete</button></div>${p.shape==='Group'?`<h3>Colour</h3>${colourBox(null)}<h3>Material</h3>${matBox(null,null)}`:partProps(p,true)}`}
   else{const o=sel[0],p=partOf(o);
-    h=`<h2>${p.shape==='Group'?'Model':esc(MK.SHAPE_NAMES[p.shape])}</h2><div class="row"><div class="lab"><span>Name</span></div><input type="text" data-prop="name" maxlength="40" value="${esc(p.name)}"></div>
+    h=`<h2>${p.shape==='Group'?'Model':p.shape==='Vehicle'?esc(p.kind):p.shape==='NPC'?(p.role==='Enemy'?'Enemy':'Character'):esc(MK.SHAPE_NAMES[p.shape])}</h2><div class="row"><div class="lab"><span>Name</span></div><input type="text" data-prop="name" maxlength="40" value="${esc(p.name)}"></div>
     <h3>Position (m)</h3>${xyz('pos',o.position.toArray(),snap||.1)}<h3>Rotation (degrees)</h3>${xyz('rot',[o.rotation.x,o.rotation.y,o.rotation.z],rsnap?rsnap/DEG:1,'deg')}`;
     if(p.shape==='Group')h+=`<div class="acts"><button class="b" data-act="ungroup">Ungroup</button><button class="b" data-act="dup">Duplicate</button></div><h3>Colour for every part</h3>${colourBox(null)}<h3>Material for every part</h3>${matBox(null,null)}`;
+    else if(MK.GAME_SHAPES.includes(p.shape))h+=gameProps(p);
     else{if(p.shape!=='Light')h+=`<h3>Size (m)</h3>${xyz('size',p.size,snap||.1)}`;
       if(p.shape==='Sign')h+=`<h3>Sign text</h3><input type="text" data-prop="text" maxlength="60" value="${esc(p.text||'')}">`;
       if(p.shape==='Light')h+=`<div class="row"><div class="lab"><span>Brightness</span><b>${p.bright}</b></div><input type="range" data-prop="bright" min="0" max="8" step=".1" value="${p.bright}"></div><div class="row"><div class="lab"><span>Reach</span><b>${p.range} m</b></div><input type="range" data-prop="range" min="2" max="60" step="1" value="${p.range}"></div>`;
@@ -467,7 +528,7 @@ function rebuildSel(){sel=sel.map(o=>replaceQuiet(o,kit.buildPart(serial(o),{edi
 function replaceQuiet(o,n){const par=o.parent,i=par.children.indexOf(o);par.remove(o);kit.dispose(o);par.children.splice(i,0,n);n.parent=par;n.dispatchEvent({type:'added'});return n}
 const rp=$('rpane');
 rp.addEventListener('click',e=>{
-  if(playing)return;const b=e.target.closest('button');if(!b)return;
+  const b=e.target.closest('button');if(!b)return;
   if(b.dataset.color){forParts(p=>{p.color=b.dataset.color});rebuildSel();commit();return}
   if(b.dataset.mat){const m=b.dataset.mat;forParts(p=>{if(p.shape==='Light')return;if(p.mat!==m&&(p.color===MK.MATS[p.mat].c||p.color==='#a3a2a5'))p.color=MK.MATS[m].c;p.mat=m});rebuildSel();commit();return}
   if(b.dataset.sky){world.sky=b.dataset.sky;applyWorld();commit();renderRight();return}
@@ -477,10 +538,11 @@ rp.addEventListener('input',e=>{
   const t=e.target;
   if(t.dataset.world&&t.type==='range'){world[t.dataset.world]=+t.value;applyWorld();const b=t.parentElement.querySelector('b');if(b)b.textContent=t.dataset.world==='time'?clock(+t.value):Math.round(+t.value*100)+'%';return}
   if(t.dataset.colorin!==undefined){forParts(p=>{p.color=t.value});for(const o of sel)o.traverse(x=>{if(x.isMesh&&isPart(x))x.material=kit.material(partOf(x).mat,partOf(x).color,partOf(x).transp)});return}
+  if(t.dataset.gp==='health'||t.dataset.gp==='top'){const b=t.parentElement.querySelector('b');if(b)b.textContent=t.dataset.gp==='top'?Math.round(+t.value*3.6)+' km/h':t.value;return}
   if(t.dataset.prop==='transp'){forParts(p=>{p.transp=+t.value});$('trV').textContent=Math.round(+t.value*100)+'%';for(const o of sel)o.traverse(x=>{if(x.isMesh&&isPart(x))x.material=kit.material(partOf(x).mat,partOf(x).color,partOf(x).transp)});return}
 });
 rp.addEventListener('change',e=>{
-  if(playing)return;const t=e.target;
+  const t=e.target;
   if(t.id==='playAs'){store('mapPlayAs',t.value);return}
   if(t.dataset.world){world[t.dataset.world]=t.type==='checkbox'?t.checked:+t.value;applyWorld();commit();return}
   if(t.dataset.colorin!==undefined){rebuildSel();commit();return}
@@ -489,6 +551,14 @@ rp.addEventListener('change',e=>{
     if(t.dataset.v3==='rot'){const r=[o.rotation.x,o.rotation.y,o.rotation.z];r[i]=v*DEG;o.rotation.set(...r)}
     if(t.dataset.v3==='size'){p.size[i]=Math.max(.05,Math.min(2000,v));sel[0]=replaceQuiet(o,kit.buildPart(serial(o),{editor:true}));afterSel()}
     commit();return}
+  if(t.dataset.gp&&sel.length===1){const o=sel[0],p=partOf(o),k=t.dataset.gp;
+    if(k==='char'){const c=playChoices()[+t.value];if(c)p.char={...K.validate(c.c,{share:true}).character,pose:'Stand',held:'None'}}
+    else if(k==='lines')p.lines=t.value.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,8);
+    else if(k==='health'||k==='top')p[k]=+t.value;
+    else if(k==='kind'&&p.shape==='Vehicle'){p.kind=t.value;p.size=[...MK.VEHICLES[t.value].size];p.top=MK.VEHICLES[t.value].top}
+    else p[k]=t.value;
+    if(k==='kind'&&p.shape==='Pickup'&&MK.PICKUPS.includes(p.name))p.name=t.value;
+    sel[0]=replaceQuiet(o,kit.buildPart(MK.clean({parts:[serial(o)]}).parts[0],{editor:true}));afterSel();commit();renderLeft();return}
   const k=t.dataset.prop;if(!k)return;
   if(k==='name'&&sel.length===1){partOf(sel[0]).name=t.value.trim().slice(0,40)||partOf(sel[0]).name;commit();renderLeft();return}
   if(k==='locked'){for(const o of sel)partOf(o).locked=t.checked;commit();renderLeft();return}
@@ -535,7 +605,6 @@ $('helpBtn').onclick=()=>$('help').classList.toggle('on');
 $('helpOk').onclick=()=>{$('help').classList.remove('on');store('mapHelpDone','1')};
 $('title').oninput=e=>{title=e.target.value.slice(0,60)};$('title').onchange=()=>{title=title.trim()||'My map';commit()};
 function hintNow(){
-  if(playing){$('hint').textContent='W A S D or arrows to move · Space to jump · drag to look · scroll to zoom · Esc to stop';return}
   const what=sel.length===1?partOf(sel[0]).name:sel.length?`${sel.length} things`:'';
   const t={select:'Click to select. Drag a part to slide it.',move:'Drag the arrows to move, or drag the part itself.',scale:canScale()?'Drag the handles to change the size.':'Resize works on one part at a time (not models).',rotate:'Drag the rings to turn it. R turns 90°, T tips it over.'}[tool];
   $('hint').textContent=(what?what+' · ':'')+(sel.length?t:'Insert something from the left, or click a part. Right-drag to look, W A S D to fly.');
@@ -544,11 +613,10 @@ function hintNow(){
 /* ---------- keyboard ---------- */
 const typing=e=>e.target.closest('input,select,textarea')||$('fileBox').classList.contains('on');
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){if(playing)return stopPlay();$('fileBox').classList.remove('on');$('help').classList.remove('on');if(!typing(e)&&sel.length)select([]);return}
-  if(e.key==='F5'){e.preventDefault();playing?stopPlay():startPlay();return}
+  if(e.key==='Escape'){$('fileBox').classList.remove('on');$('help').classList.remove('on');if(!typing(e)&&sel.length)select([]);return}
+  if(e.key==='F5'){e.preventDefault();goPlay();return}
   if(typing(e))return;
   const k=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey;
-  if(playing){if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();keys.add(k);return}
   if(mod){
     if(k==='z'){e.preventDefault();e.shiftKey?$('redo').click():$('undo').click()}
     else if(k==='y'){e.preventDefault();$('redo').click()}
@@ -571,94 +639,15 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 addEventListener('blur',()=>keys.clear());
 
-/* ---------- play test ---------- */
-const ck=K.create(T);
+/* ---------- play ---------- */
 function playChoices(){
   const out=[];const cur=read('charStudio2');if(cur&&K.validate(cur).ok)out.push({label:`${K.validate(cur).character.name} (in the Studio now)`,c:K.validate(cur).character});
   (read('charStudioSaves')||[]).forEach(s=>{const v=K.validate(s);if(v.ok)out.push({label:v.character.name+' (saved)',c:v.character})});
   K.PRESETS.forEach(p=>out.push({label:p.s.name+' (sample)',c:p.s}));return out;
 }
 const playIdx=()=>Math.min(+(read('mapPlayAs')||0),playChoices().length-1);
-const playCam={yaw:0,pitch:.35,dist:9};
-const GRAV=30,JUMP=10.5,SPEED=7,RAD=.35,STEP=.6;
-function startPlay(){
-  if(playing)return;
-  const save={pos:cam.position.clone(),yaw,pitch,sel:[...sel]};select([]);
-  const ch=playChoices()[playIdx()]||{c:K.PRESETS[0].s},c=ck.build({...ch.c,pose:'Stand'});
-  const holder=new T.Group();holder.add(c.fig);scene.add(holder);
-  const hiddenParts=[],movers=[],colliders=[];let spawnAt=null,bottom=Infinity;
-  root.updateMatrixWorld(true);
-  root.traverse(o=>{const p=partOf(o);if(!p)return;if(p.hidden){o.visible=true;hiddenParts.push(o)}
-    if(p.shape==='Light'&&o.children[0])o.children[0].visible=false;
-    if(p.motion&&p.motion!=='None'){movers.push(o);o.userData.base=null}
-    if(o.isMesh){if(p.collide!==false)colliders.push(o);const b=new T.Box3().setFromObject(o);bottom=Math.min(bottom,b.min.y);
-      if(p.shape==='Spawn'&&!spawnAt)spawnAt=V(0,p.size[1]/2+.05,0).applyMatrix4(o.matrixWorld)}});
-  spawnAt=spawnAt||V(0,3,0);
-  playing={save,c,holder,hiddenParts,movers,colliders,spawn:spawnAt.clone(),check:null,pos:spawnAt.clone(),vy:0,ground:null,stand:null,t:0,anim:0,boost:0,face:0,won:false,lowest:(isFinite(bottom)?bottom:0)-40};
-  playCam.yaw=0;playCam.pitch=.35;
-  $('app').classList.add('playing');$('playBtn').textContent='Stop';$('hud').classList.add('on');tc.detach();renderRight();hintNow();el.focus();
-}
-function stopPlay(){
-  if(!playing)return;const P=playing;playing=null;
-  scene.remove(P.holder);P.c.dispose();
-  for(const o of P.hiddenParts)o.visible=false;
-  root.traverse(o=>{const p=partOf(o);if(p&&p.shape==='Light'&&o.children[0])o.children[0].visible=true});
-  for(const o of P.movers){const b=o.userData.base;if(b){o.position.copy(b.pos);o.rotation.copy(b.rot);o.userData.base=null}}
-  cam.position.copy(P.save.pos);yaw=P.save.yaw;pitch=P.save.pitch;
-  $('app').classList.remove('playing');$('playBtn').textContent='Play';$('hud').classList.remove('on');$('banner').classList.remove('on');keys.clear();
-  select(P.save.sel.filter(o=>o.parent));
-}
-$('playBtn').onclick=()=>playing?stopPlay():startPlay();
-$('stopBtn2').onclick=stopPlay;$('again').onclick=()=>{stopPlay();startPlay()};
-function flash(){const f=$('flash');f.style.opacity=.7;setTimeout(()=>f.style.opacity=0,120)}
-function respawn(P){P.pos.copy(P.check||P.spawn);P.vy=0;P.stand=null;flash()}
-const pr=new T.Raycaster(),nrm=new T.Vector3();
-function partHit(h){let o=h.object;while(o&&!isPart(o))o=o.parent;return o&&partOf(o)}
-function stepPlay(dt){
-  const P=playing;P.t+=dt;
-  for(const o of P.movers)kit.animate(o,P.t);
-  root.updateMatrixWorld(true);
-  if(P.stand){const w=P.stand.obj.localToWorld(P.stand.local.clone());P.pos.copy(w)}
-  if(P.won){P.anim+=dt;P.c.pose(P.t,'Cheer');return}
-  let f=0,r=0;if(keys.has('w')||keys.has('arrowup'))f++;if(keys.has('s')||keys.has('arrowdown'))f--;if(keys.has('d')||keys.has('arrowright'))r++;if(keys.has('a')||keys.has('arrowleft'))r--;
-  const fw=V(-Math.sin(playCam.yaw),0,-Math.cos(playCam.yaw)),rt=V(Math.cos(playCam.yaw),0,-Math.sin(playCam.yaw));
-  const mv=fw.multiplyScalar(f).add(rt.multiplyScalar(r));
-  const speed=SPEED*(P.t<P.boost?1.9:1);if(mv.lengthSq()>0)mv.normalize().multiplyScalar(speed);
-  /* walls */
-  if(mv.lengthSq()>0){const dir=mv.clone().normalize();
-    for(const h of [.3,.95,1.55]){pr.set(P.pos.clone().add(V(0,h,0)),dir);pr.far=RAD+speed*dt+.05;const hit=pr.intersectObjects(P.colliders,false)[0];if(!hit)continue;
-      nrm.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);if(nrm.y>.6)continue;
-      const part=partHit(hit);if(part&&part.effect==='Kill'){respawn(P);return}
-      const nh=V(nrm.x,0,nrm.z).normalize();const d=mv.dot(nh);if(d<0)mv.addScaledVector(nh,-d);
-      if(hit.distance<RAD)P.pos.addScaledVector(nh,RAD-hit.distance)}
-    P.face=Math.atan2(mv.x,mv.z)}
-  P.pos.x+=mv.x*dt;P.pos.z+=mv.z*dt;
-  /* ground and jumping */
-  P.vy-=GRAV*dt;
-  pr.set(P.pos.clone().add(V(0,STEP,0)),V(0,-1,0));pr.far=STEP+Math.max(0,-P.vy*dt)+.06;
-  const g=pr.intersectObjects(P.colliders,false)[0];P.stand=null;
-  if(g&&P.vy<=0){P.pos.y=g.point.y;P.vy=0;P.ground=partHit(g);const part=P.ground;
-    if(part){if(part.effect==='Kill'){respawn(P);return}
-      if(part.effect==='Bounce'){P.vy=JUMP*1.7}
-      if(part.effect==='Speed'){if(P.t>P.boost-3.8)toast('Speed boost!');P.boost=P.t+4}
-      if(part.effect==='Checkpoint'){const c=V(g.point.x,g.point.y+.1,g.point.z);if(!P.check||P.check.distanceTo(c)>3){P.check=c;toast('Checkpoint!')}}
-      if(part.effect==='Win'&&!P.won){P.won=true;$('bannerT').textContent='You made it!';$('bannerS').textContent=`Finished in ${P.t.toFixed(1)} seconds`;$('banner').classList.add('on')}
-      let o=g.object;while(o&&!(partOf(o)&&partOf(o).motion!=='None'))o=o.parent===root?null:o.parent;
-      if(o)P.stand={obj:o,local:o.worldToLocal(P.pos.clone())}}
-    if((keys.has(' ')||keys.has('space'))&&P.vy===0)P.vy=JUMP;
-  }else{P.ground=null;
-    if(P.vy>0){pr.set(P.pos.clone().add(V(0,1.6,0)),V(0,1,0));pr.far=P.vy*dt+.1;if(pr.intersectObjects(P.colliders,false)[0])P.vy=0}}
-  P.pos.y+=P.vy*dt;
-  if(P.pos.y<P.lowest){respawn(P);return}
-  /* character */
-  P.holder.position.copy(P.pos);let d=P.face-P.holder.rotation.y;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;P.holder.rotation.y+=d*Math.min(1,dt*12);
-  const moving=mv.lengthSq()>.1;if(moving)P.anim+=dt*speed/2.6;
-  P.c.pose(moving?P.anim:P.t,!P.ground?'Cheer':moving?'Walk':'Stand');
-  if(P.stand)P.stand.local=P.stand.obj.worldToLocal(P.pos.clone());
-  $('hud').textContent=`${P.t.toFixed(1)} s${P.t<P.boost?' · speed boost':''}`;
-}
-function playCamera(){const P=playing,t=P.pos.clone().add(V(0,1.6,0));const off=V(Math.sin(playCam.yaw)*Math.cos(playCam.pitch),Math.sin(playCam.pitch),Math.cos(playCam.yaw)*Math.cos(playCam.pitch)).multiplyScalar(playCam.dist);
-  cam.position.copy(t).add(off);cam.lookAt(t)}
+function goPlay(){commit();store('mapBuilderMap',JSON.stringify(toMap()));location.href='game.html?from=builder'}
+$('playBtn').onclick=goPlay;
 
 /* ---------- files ---------- */
 const dlCap=window.claude?.use?window.claude.use('downloads').catch(()=>null):Promise.resolve(null);
@@ -674,7 +663,7 @@ function fileHTML(){
   ${list.length?`<ul class="list">${list.map((m,i)=>`<li><span>${esc(m.title||'Map')} · ${MK.count(m.parts||[])} parts</span><button class="b" data-open="${i}">Open</button><button class="b" data-rm="${i}">Delete</button></li>`).join('')}</ul>`:'<p class="note">Nothing saved yet.</p>'}
   <h3>Files</h3><div class="acts"><button class="b" data-fx="download">Download map file</button><label class="file">Open map file<input type="file" id="openMap" accept=".json,application/json"></label></div>
   <p class="note">Maps can also be used as the set in the <a href="animator.html">Animator</a> and the <a href="cutscene.html">Storyboard editor</a>: pick "Your maps" on their map tab.</p>
-  <h3>Keyboard</h3><div class="keys"><kbd>1 2 3 4</kbd><span>Select, Move, Resize, Rotate</span><kbd>W A S D</kbd><span>Fly (Q down, E up, Shift faster)</span><kbd>Right-drag</kbd><span>Look around</span><kbd>F</kbd><span>Fly to the selection</span><kbd>R / T</kbd><span>Turn 90° / tip over</span><kbd>Ctrl+D</kbd><span>Duplicate</span><kbd>Ctrl+C / V</kbd><span>Copy / paste</span><kbd>Ctrl+G / U</kbd><span>Group / ungroup</span><kbd>Delete</kbd><span>Delete</span><kbd>Ctrl+Z / Y</kbd><span>Undo / redo</span><kbd>Alt-click</kbd><span>Pick one part inside a model</span><kbd>F5</kbd><span>Play / stop</span></div>`;
+  <h3>Keyboard</h3><div class="keys"><kbd>1 2 3 4</kbd><span>Select, Move, Resize, Rotate</span><kbd>W A S D</kbd><span>Fly (Q down, E up, Shift faster)</span><kbd>Right-drag</kbd><span>Look around</span><kbd>F</kbd><span>Fly to the selection</span><kbd>R / T</kbd><span>Turn 90° / tip over</span><kbd>Ctrl+D</kbd><span>Duplicate</span><kbd>Ctrl+C / V</kbd><span>Copy / paste</span><kbd>Ctrl+G / U</kbd><span>Group / ungroup</span><kbd>Delete</kbd><span>Delete</span><kbd>Ctrl+Z / Y</kbd><span>Undo / redo</span><kbd>Alt-click</kbd><span>Pick one part inside a model</span><kbd>F5</kbd><span>Play the map as a game</span></div>`;
 }
 function openFiles(){$('fileSheet').innerHTML=fileHTML();$('fileBox').classList.add('on');$('fileSheet').querySelector('button').focus()}
 $('fileBtn').onclick=openFiles;
@@ -697,16 +686,15 @@ new ResizeObserver(fit).observe(view);fit();
 let last=performance.now();
 ren.setAnimationLoop(now=>{
   const dt=Math.min(.05,(now-last)/1000);last=now;
-  if(playing){stepPlay(dt);playCamera()}
-  else{cam.rotation.set(pitch,yaw,0);
+  {cam.rotation.set(pitch,yaw,0);
     if(!document.activeElement||!document.activeElement.closest('input,select,textarea')){
       const sp=(keys.has('shift')?40:16)*dt,f=camFwd(),r=V(Math.cos(yaw),0,-Math.sin(yaw));
       if(keys.has('w'))cam.position.addScaledVector(f,sp);if(keys.has('s'))cam.position.addScaledVector(f,-sp);
       if(keys.has('d'))cam.position.addScaledVector(r,sp);if(keys.has('a'))cam.position.addScaledVector(r,-sp);
       if(keys.has('e'))cam.position.y+=sp;if(keys.has('q'))cam.position.y-=sp}}
   for(const b of selBoxes)if(b.userData.helperFor)b.update();
-  grid.visible=showGrid&&!playing;
-  const tgt=playing?playing.pos:cam.position.clone().addScaledVector(camFwd(),20);
+  grid.visible=showGrid;
+  const tgt=cam.position.clone().addScaledVector(camFwd(),20);
   sun.target.position.copy(tgt);sun.position.copy(tgt).addScaledVector(sun.userData.dir||V(0,1,0),90);
   ren.render(scene,cam);
 });

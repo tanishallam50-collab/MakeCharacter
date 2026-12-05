@@ -3,7 +3,8 @@
 Browser tools that share the same characters:
 
 - **Character Studio** (`index.html`): design a 3D character.
-- **Map Builder** (`mapbuilder.html`): build 3D maps from parts and models, then walk around them.
+- **Map Builder** (`mapbuilder.html`): build 3D maps from parts and models, and write a story for them.
+- **Game** (`game.html`): play a map with driving, weapons, characters and the story.
 - **Community** (`community.html`): browse what people have published.
 - **Animator** (`animator.html`): a keyframe animation editor. Pose each joint, keyframe it on a timeline, and the characters move smoothly from keyframe to keyframe.
 - **Storyboard editor** (`cutscene.html`): the simple way to make a movie from ready-made shots.
@@ -80,7 +81,7 @@ A simple building tool in the style of Roblox Studio:
 - **Parts:** block, ramp, corner ramp, cylinder, ball, cone, ring, sign (with text), light and spawn point.
 - **Materials:** 23 drawn textures: plastic, smooth, wood, planks, brick, concrete, cobblestone, slate, marble, granite, grass, sand, dirt, tiles, roof shingles, fabric, metal, diamond plate, glass, ice, water, neon and grid. Any part can have any colour, and can be made see-through.
 - **Models:** trees, pine trees, bushes, rocks, flowers, a house, a tower, stairs, a bridge, a fence, a road, a pool, a bench, a table, a chair, a lamp post and a car. Obby pieces too: platform, kill brick, jump pad, speed pad, checkpoint, finish and spinner.
-- **Templates:** Baseplate, Grass field, Obby, Small town and Empty sky.
+- **Templates:** Baseplate, Grass field, Obby, Small town, Mission and Empty sky.
 - **Tools:**
   - Select, Move, Resize and Rotate handles, with grid snap (0.25 to 2 m), turn snap (15°, 45° or 90°) and local or world directions
   - drag parts along surfaces
@@ -88,9 +89,33 @@ A simple building tool in the style of Roblox Studio:
 - **Explorer:** every part and model in a tree, where you can select, hide and lock them. **Properties:** name, position, rotation, size, colour, material, see-through, solid, touch effect (kill, bounce, speed, checkpoint, win) and movement (spin, bob, slide).
 - **World:** sky (day, sunset, night, overcast, space, studio), time of day, fog, brightness and shadows.
 - **Camera:** like Roblox Studio. Right-drag to look, W A S D to fly, Q and E to go down and up, scroll to zoom, F to focus.
-- **Play test:** walk around your map as any of your characters. W A S D to move, Space to jump. Touch effects and moving parts work, and it times your run to the finish.
+- **Play:** opens the map as a full game (see below).
 - **Saving:** maps save themselves in the browser. You can also save several maps, download or open map files, or publish them like everything else.
 - **Using maps elsewhere:** maps can be the set in the Animator (Scene tab) and the Storyboard editor (Set tab), under **Your maps**.
+
+## Playing maps as games (`game.html`)
+
+Press **Play** in the Map Builder, or **Play** on a map on the community page, and the map runs as a game. It uses the [cannon-es](https://github.com/pmndrs/cannon-es) physics engine, loaded in the browser.
+
+- **On foot:** W A S D to move, Shift to run, Space to jump, and the mouse to look and aim (click the game to capture the mouse, Esc to pause).
+- **Driving:** walk up to a car and press E. W A S D drives, Space brakes, R flips the car back over, and E gets out. Cars have real suspension and steering, and they can knock loose crates and barrels around.
+- **Weapons:** pistol, rifle and shotgun pickups. Click to shoot, R to reload, 1 2 3 to switch and X to put the weapon away. Shots push loose objects.
+- **Characters:**
+  - **Friendly characters** talk when you press E.
+  - **Enemies** spot you, shout, chase you and shoot back. How accurate they are depends on their skill: easy, normal or hard. Defeated enemies fall over and fade away; it's cartoon-style, with no blood.
+  - **Health:** you have health, and health packs heal you. If you're knocked out, you go back to the last checkpoint.
+- **Pickups:** weapons, health, ammo, coins and keys.
+- **Old map effects still work:** kill bricks, jump pads, speed pads, checkpoints and finish lines.
+- **Story:** the Map Builder's **Story** tab holds steps that play in order. Each step can start with dialogue and then shows a goal, with a marker pointing the way. A goal can be:
+  - reach a zone
+  - talk to someone
+  - defeat one enemy or all of them
+  - get in a car
+  - pick something up
+  - wait a number of seconds
+
+  When the last step is done, the game shows your ending message, your time and your accuracy.
+- **In the Map Builder:** Insert has a **Game** section with friendly characters, enemies, cars, trucks, karts, weapons, health, ammo, coins, keys, zones, crates and barrels. Any part can also be made **Movable**, so it falls and can be pushed. The **Mission** template is a complete short story to try or copy.
 
 ## Animator
 

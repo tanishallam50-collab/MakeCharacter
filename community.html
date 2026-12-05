@@ -32,7 +32,7 @@ h1{font:600 22px/1.25 var(--font);margin:0 0 4px}
 .card small{color:var(--soft);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card .own{display:flex;gap:6px;padding:0 10px 10px;flex-wrap:wrap}
 .card select{font:13px var(--font);min-height:32px;border:1px solid var(--line);border-radius:3px;background:var(--bg);color:var(--ink);flex:1}
-.card .own button{min-height:32px;font-size:13px}
+.card .own button,.card .own a.b{min-height:32px;font-size:13px}
 .empty{color:var(--soft);padding:24px 0}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:3px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60;max-width:90vw}
 .toast.on{opacity:1}
@@ -87,6 +87,7 @@ function card(w,mine){
   const href=`${PAGE[w.type]}?work=${encodeURIComponent(w.id)}`,th=safeThumb(w.thumb);
   return`<div class="card ${esc(w.type)}"><a class="pic" href="${href}" aria-label="Open ${esc(w.title)}">${th?`<img alt="" src="${th}">`:''}</a>
     <div class="txt"><b>${esc(w.title)}</b><small>${mine?esc(KIND[w.type]||''):'by '+esc(w.ownerName)} · ${esc(ACCESS[w.access]||'')}</small><small>${w.updatedByName&&w.updatedByName!==w.ownerName?'edited by '+esc(w.updatedByName)+' · ':''}${ago(w.updatedAt)}</small></div>
+    ${w.type==='map'?`<div class="own"><a class="b main" href="game.html?work=${encodeURIComponent(w.id)}">Play</a><a class="b" href="${href}">Open in builder</a></div>`:''}
     ${mine?`<div class="own"><select data-acc="${esc(w.id)}" aria-label="Who can see ${esc(w.title)}">${Object.entries(ACCESS).map(([k,n])=>`<option value="${k}"${k===w.access?' selected':''}>${n}</option>`).join('')}</select><button data-del="${esc(w.id)}">Delete</button></div>`:''}</div>`;
 }
 async function show(){

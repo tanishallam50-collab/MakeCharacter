@@ -38,6 +38,25 @@
     Studio: { top: '#e6e6e6', bottom: '#c8c8c8', fog: '#d4d4d4', hemi: [0xf2f2f2, 0x6a6a6a, .85], key: [0xfff4e8, 1.2], fill: [0xdde3ea, .5] },
   };
   const LIMIT = 2500;
+  /* game pieces */
+  const GAME_SHAPES = ['NPC', 'Vehicle', 'Pickup', 'Zone'];
+  Object.assign(SHAPE_NAMES, { NPC: 'Character', Vehicle: 'Car', Pickup: 'Pickup', Zone: 'Zone' });
+  Object.assign(SHAPE_SIZE, { NPC: [.8, 1.8, .8], Vehicle: [2.2, 1.5, 4.4], Pickup: [.8, .8, .8], Zone: [6, 4, 6] });
+  const ROLES = ['Friendly', 'Enemy'], WEAPONS = ['None', 'Pistol', 'Rifle', 'Shotgun'], SKILLS = ['Easy', 'Normal', 'Hard'];
+  const PICKUPS = ['Pistol', 'Rifle', 'Shotgun', 'Health', 'Ammo', 'Coin', 'Key'];
+  const VEHICLES = { Car: { size: [2.2, 1.5, 4.4], top: 28 }, Truck: { size: [2.7, 2.5, 6.2], top: 22 }, Kart: { size: [1.5, .9, 2.4], top: 24 } };
+  const STEP_DONE = ['None', 'Zone', 'Talk', 'Defeat', 'Drive', 'Collect', 'Wait'];
+  const STEP_HELP = { None: 'Goes straight on to the next step after the dialogue.', Zone: 'The player walks or drives into a zone.', Talk: 'The player talks to a character (E).', Defeat: 'The player defeats an enemy, or all enemies.', Drive: 'The player gets into a car.', Collect: 'The player picks up a pickup.', Wait: 'A number of seconds goes by.' };
+  const NOT_MOVABLE = ['Light', 'Spawn', 'Zone', 'NPC', 'Vehicle', 'Pickup', 'Ring'];
+  function cleanStory(o) {
+    const s = o && typeof o === 'object' ? o : {};
+    const steps = (Array.isArray(s.steps) ? s.steps : []).slice(0, 40).map(t => {
+      t = t && typeof t === 'object' ? t : {};
+      return { goal: str(t.goal, 90).trim(), done: STEP_DONE.includes(t.done) ? t.done : 'None', target: str(t.target, 24).replace(/[^\w-]/g, ''), secs: +num(t.secs, 1, 300, 5).toFixed(1),
+        say: (Array.isArray(t.say) ? t.say : []).slice(0, 12).map(l => ({ who: str(l && l.who, 30).trim(), text: str(l && l.text, 180).trim() })).filter(l => l.text) };
+    });
+    return { steps, end: str(s.end, 160).trim() };
+  }
 
   /* ---------- checking ---------- */
   let n = 0; const uid = () => 'p' + Date.now().toString(36) + (n++).toString(36);
@@ -47,9 +66,10 @@
   const hex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null;
   function cleanPart(o, depth, count) {
     if (!o || typeof o !== 'object' || count.n >= LIMIT) return null;
-    const shape = o.shape === 'Group' ? 'Group' : SHAPES.includes(o.shape) ? o.shape : null;
+    const shape = o.shape === 'Group' ? 'Group' : SHAPES.includes(o.shape) || GAME_SHAPES.includes(o.shape) ? o.shape : null;
     if (!shape) return null;
-    count.n++;
+    if (shape === 'NPC' && count.npc >= 80 || shape === 'Vehicle' && count.veh >= 30) return null;
+    count.n++; if (shape === 'NPC') count.npc = (count.npc || 0) + 1; if (shape === 'Vehicle') count.veh = (count.veh || 0) + 1;
     const p = { id: str(o.id, 24).replace(/[^\w-]/g, '') || uid(), name: str(o.name, 40).trim() || SHAPE_NAMES[shape], shape,
       pos: v3(o.pos, -5000, 5000, [0, 0, 0]), rot: v3(o.rot, -7, 7, [0, 0, 0]) };
     if (o.hidden === true) p.hidden = true;
@@ -69,6 +89,20 @@
     p.speed = +num(o.speed, .1, 10, 1).toFixed(2);
     if (shape === 'Sign') p.text = str(o.text, 60);
     if (shape === 'Light') { p.bright = +num(o.bright, 0, 10, 2).toFixed(2); p.range = +num(o.range, 1, 80, 16).toFixed(1); }
+    if (o.movable === true && !NOT_MOVABLE.includes(shape)) p.movable = true;
+    if (shape === 'NPC') {
+      p.size = [...SHAPE_SIZE.NPC];
+      p.role = ROLES.includes(o.role) ? o.role : 'Friendly';
+      p.health = Math.round(num(o.health, 10, 1000, 100));
+      p.weapon = WEAPONS.includes(o.weapon) ? o.weapon : 'None';
+      p.skill = SKILLS.includes(o.skill) ? o.skill : 'Normal';
+      p.lines = (Array.isArray(o.lines) ? o.lines : []).slice(0, 8).map(l => str(l, 160).trim()).filter(Boolean);
+      const K = root.CharacterKit, v = K && K.validate(o.char, { share: true });
+      p.char = v && v.ok ? { ...v.character, pose: 'Stand' } : null;
+    }
+    if (shape === 'Vehicle') { p.kind = VEHICLES[o.kind] ? o.kind : 'Car'; p.size = [...VEHICLES[p.kind].size]; p.top = Math.round(num(o.top, 8, 60, VEHICLES[p.kind].top)); }
+    if (shape === 'Pickup') { p.kind = PICKUPS.includes(o.kind) ? o.kind : 'Health'; p.size = [...SHAPE_SIZE.Pickup]; }
+    if (shape === 'Zone') { p.collide = false; }
     return p;
   }
   function clean(o) {
@@ -76,7 +110,7 @@
     const count = { n: 0 }, w = o.world && typeof o.world === 'object' ? o.world : {};
     const map = { v: 1, title: str(o.title, 60).trim() || 'My map',
       world: { sky: SKIES[w.sky] ? w.sky : 'Day', time: +num(w.time, 0, 24, 14).toFixed(2), fog: +num(w.fog, 0, 1, .15).toFixed(2), shadows: w.shadows !== false, bright: +num(w.bright, .2, 2, 1).toFixed(2) },
-      parts: o.parts.map(p => cleanPart(p, 0, count)).filter(Boolean) };
+      parts: o.parts.map(p => cleanPart(p, 0, count)).filter(Boolean), story: cleanStory(o.story) };
     const seen = new Set();
     (function walk(list) { for (const p of list) { while (seen.has(p.id)) p.id = uid(); seen.add(p.id); if (p.children) walk(p.children); } })(map.parts);
     return map;
@@ -155,6 +189,35 @@
       model('House', [-10, 0, -8], [0, Math.PI / 2, 0]), model('House', [-10, 0, 8], [0, Math.PI / 2, 0]), model('House', [10, 0, 0], [0, -Math.PI / 2, 0]),
       model('Lamp post', [-3.2, 0, -6]), model('Lamp post', [3.2, 0, 6]), model('Lamp post', [-3.2, 0, 18]),
       model('Tree', [16, 0, 12]), model('Tree', [-16, 0, 20]), model('Pine tree', [17, 0, -12]), model('Bench', [4.2, 0, -10], [0, -Math.PI / 2, 0]), model('Car', [1.2, 0, -14])] }) },
+    Mission: { d: 'A short story: talk, grab a pistol, drive, clear the tower.', make: () => {
+      const K = root.CharacterKit, pre = K ? K.PRESETS.map(x => x.s) : [];
+      const ch = (i, extra = {}) => pre[i] ? { ...pre[i], pose: 'Stand', ...extra } : null;
+      const N = (id, name, pos, ry, role, i, extra = {}, look = {}) => ({ ...P('NPC', pos, [.8, 1.8, .8], '#a3a2a5', 'Plastic', { name, rot: [0, ry, 0] }), id, role, health: role === 'Enemy' ? 60 : 100, weapon: 'None', skill: 'Normal', lines: [], char: ch(i, look), ...extra });
+      const bandit = { name: 'Bandit', topColor: '#2a2b30', hat: 'Beanie', hatColor: '#1b1b1b', held: 'None' };
+      return { title: 'The old tower', world: { sky: 'Sunset', time: 17.5, fog: .25 }, parts: [
+        base('Grass', '#5d9b46', 260), spawn(),
+        N('mara', 'Mara', [3, 0, 4], -2.4, 'Friendly', 0, { lines: ['Hey! Bandits took over the old tower.', 'Grab the pistol by the fence, then take my car down the road.'] }),
+        { ...P('Pickup', [-5, 0, 5], [.8, .8, .8], '#a3a2a5'), id: 'pistol', name: 'Pistol', kind: 'Pistol' },
+        model('Fence', [-5, 0, 7]),
+        { ...P('Vehicle', [7, 0, -3], [2.2, 1.5, 4.4], '#d9411e'), id: 'car', name: 'Mara\'s car', kind: 'Car', top: 28 },
+        model('Road', [0, 0, -14]), model('Road', [0, 0, -34]), model('Road', [0, 0, -54]),
+        model('Tower', [12, 0, -66]),
+        { ...P('Zone', [0, 2, -62], [36, 6, 26], '#34c759'), id: 'tower', name: 'Tower area' },
+        N('b1', 'Bandit', [6, 0, -62], Math.PI, 'Enemy', 3, { weapon: 'Pistol', skill: 'Easy' }, bandit),
+        N('b2', 'Bandit', [-6, 0, -66], Math.PI, 'Enemy', 1, { weapon: 'Pistol', skill: 'Easy' }, bandit),
+        N('b3', 'Bandit boss', [14, 0, -60], Math.PI, 'Enemy', 3, { weapon: 'Rifle', skill: 'Normal', health: 120, lines: ['Who invited you?'] }, { ...bandit, name: 'Boss', topColor: '#7a1f1f' }),
+        ...[[-3, -58], [-2, -59.2], [4, -57], [9, -63]].map(([x, z], i) => ({ ...P(i % 2 ? 'Cylinder' : 'Block', [x, i % 2 ? .55 : .5, z], i % 2 ? [.8, 1.1, .8] : [1, 1, 1], i % 2 ? '#c4281c' : '#a0703c', i % 2 ? 'Metal' : 'Planks', { name: i % 2 ? 'Barrel' : 'Crate' }), movable: true })),
+        { ...P('Pickup', [-8, 0, -50], [.8, .8, .8], '#a3a2a5'), name: 'Health', kind: 'Health' },
+        { ...P('Pickup', [8, 0, -50], [.8, .8, .8], '#a3a2a5'), name: 'Ammo', kind: 'Ammo' },
+        model('Tree', [-14, 0, -30]), model('Pine tree', [15, 0, -22]), model('Rock', [-10, 0, -44])],
+        story: { steps: [
+          { goal: 'Talk to Mara (walk up and press E)', done: 'Talk', target: 'mara', say: [] },
+          { goal: 'Pick up the pistol by the fence', done: 'Collect', target: 'pistol', say: [] },
+          { goal: 'Get in Mara\'s car (press E next to it)', done: 'Drive', target: 'car', say: [{ who: 'Mara', text: 'Good. Now take the car. The tower is straight down the road.' }] },
+          { goal: 'Drive to the old tower', done: 'Zone', target: 'tower', say: [] },
+          { goal: 'Defeat the bandits', done: 'Defeat', target: 'all', say: [{ who: 'Bandit boss', text: 'Who invited you?' }] }],
+          end: 'The tower is safe again. Nice work!' } };
+    } },
     'Empty sky': { d: 'Nothing but a small platform. Build anywhere.', make: () => ({ title: 'Sky island', world: { sky: 'Day', time: 9, fog: 0 }, parts: [P('Block', [0, -.5, 0], [8, 1, 8], '#8f8f8f', 'Grid', { name: 'Platform' }), spawn()] }) },
   };
 
@@ -269,9 +332,67 @@
     }
     const lum = hexc => { const v = parseInt(hexc.slice(1), 16); return ((v >> 16) * .299 + ((v >> 8) & 255) * .587 + (v & 255) * .114) / 255; };
     let spawnTex = null;
+    /* game piece visuals */
+    let ck = null;
+    const box = (w, h, d, color, mat = 'Smooth', x = 0, y = 0, z = 0) => { const m = new T.Mesh(geometry('Block', [w, h, d], 2), material(mat, color, 0)); m.position.set(x, y, z); m.castShadow = true; return m; };
+    function gun(kind) {
+      const g = new T.Group(), dark = '#2a2b30';
+      if (kind === 'Rifle') { g.add(box(.07, .1, .62, dark, 'Metal', 0, 0, .18), box(.06, .16, .07, dark, 'Plastic', 0, -.1, .02), box(.07, .09, .2, '#6b4528', 'Wood', 0, -.02, -.18)); }
+      else if (kind === 'Shotgun') { g.add(box(.08, .09, .6, dark, 'Metal', 0, 0, .18), box(.07, .07, .3, '#6b4528', 'Wood', 0, -.05, .2), box(.07, .1, .22, '#6b4528', 'Wood', 0, -.03, -.16)); }
+      else { g.add(box(.06, .08, .26, dark, 'Metal', 0, 0, .08), box(.05, .14, .06, dark, 'Plastic', 0, -.08, -.02)); }
+      g.userData.muzzle = kind === 'Pistol' ? .22 : .5; return g;
+    }
+    function npc(p, opts) {
+      const o = new T.Group(), K = root.CharacterKit;
+      if (K && p.char) {
+        ck = ck || K.create(T);
+        const c = ck.build({ ...p.char, held: p.weapon !== 'None' ? 'None' : p.char.held, pose: 'Stand' });
+        o.add(c.fig); o.userData.figure = c;
+        if (p.weapon !== 'None') { const g = gun(p.weapon); g.rotation.x = Math.PI / 2; g.position.set(0, -.05, .02); c.rig.rE.end.add(g); o.userData.gun = g; }
+      } else { const b = box(.6, 1.7, .4, '#a3a2a5', 'Plastic', 0, .85, 0); o.add(b); }
+      const hit = new T.Mesh(geometry('Block', [.7, 1.8, .6], 2), new T.MeshBasicMaterial()); hit.position.y = .9; hit.visible = false; hit.userData.hitbox = true; o.add(hit); o.userData.hitbox = hit;
+      if (opts.editor) { const ring = new T.Mesh(new T.RingGeometry(.45, .55, 32), new T.MeshBasicMaterial({ color: p.role === 'Enemy' ? 0xd9411e : 0x1f7ae0, side: T.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = .02; ring.userData.decor = true; o.add(ring); }
+      return o;
+    }
+    function vehicle(p) {
+      const o = new T.Group(), [w, h, l] = p.size, col = p.color, truck = p.kind === 'Truck', kart = p.kind === 'Kart';
+      const wr = kart ? .25 : truck ? .55 : .4, wy = wr;
+      const body = box(w, h * (kart ? .35 : .4), l, col, 'Smooth', 0, wy + h * .22, 0); o.add(body);
+      if (kart) { o.add(box(w * .5, .4, .5, '#222222', 'Fabric', 0, wy + .45, -.3)); o.add(box(w * .7, .08, .08, '#333333', 'Metal', 0, wy + .55, .35)); }
+      else if (truck) { o.add(box(w, h * .5, l * .32, col, 'Smooth', 0, wy + h * .62, l * .3)); o.add(box(w * .96, h * .3, .05, '#bfe3f2', 'Glass', 0, wy + h * .68, l * .46 + .01)); o.add(box(w, h * .3, l * .6, '#6b6b6b', 'Diamond plate', 0, wy + h * .45, -l * .18)); }
+      else { o.add(box(w * .9, h * .4, l * .5, col, 'Smooth', 0, wy + h * .6, -l * .05)); o.add(box(w * .85, h * .32, .05, '#bfe3f2', 'Glass', 0, wy + h * .6, l * .2 + .01)); }
+      if (!kart) for (const x of [-w * .3, w * .3]) o.add(box(.35, .15, .05, '#fff6d0', 'Neon', x, wy + h * .25, l / 2 + .01));
+      const wheels = [];
+      for (const [x, z] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+        const wh = new T.Group(); wh.position.set(x * (w / 2 - (kart ? .05 : .1)), wy, z * l * .33);
+        const tyre = new T.Mesh(geometry('Cylinder', [wr * 2, wr * .9, wr * 2], 1), material('Plastic', '#1d1d1d', 0)); tyre.rotation.z = Math.PI / 2; tyre.castShadow = true; wh.add(tyre);
+        o.add(wh); wheels.push(wh);
+      }
+      o.userData.wheels = wheels; o.userData.wheelR = wr;
+      return o;
+    }
+    function pickup(p) {
+      const o = new T.Group(), item = new T.Group(); o.add(item);
+      if (['Pistol', 'Rifle', 'Shotgun'].includes(p.kind)) { const g = gun(p.kind); g.scale.setScalar(1.6); g.rotation.y = Math.PI / 2; item.add(g); }
+      else if (p.kind === 'Health') { item.add(box(.5, .5, .5, '#f2f2f2', 'Smooth')); item.add(box(.52, .14, .3, '#ff3b30', 'Neon'), box(.3, .14, .52, '#ff3b30', 'Neon')); item.children.slice(1).forEach(m => m.position.y = .26); item.add(box(.14, .3, .52, '#ff3b30', 'Neon', .26, 0, 0)); }
+      else if (p.kind === 'Ammo') { item.add(box(.55, .35, .35, '#56613a', 'Metal')); item.add(box(.4, .05, .2, '#f2c230', 'Plastic', 0, .2, 0)); }
+      else if (p.kind === 'Coin') { const c = new T.Mesh(geometry('Cylinder', [.5, .08, .5], 1), material('Metal', '#f2c230', 0)); c.rotation.x = Math.PI / 2; item.add(c); }
+      else { const r = new T.Mesh(geometry('Ring', [.35, .35, .1], 1), material('Metal', '#f2c230', 0)); r.position.y = .15; item.add(r, box(.06, .4, .06, '#f2c230', 'Metal', 0, -.15, 0), box(.14, .06, .06, '#f2c230', 'Metal', .07, -.3, 0)); }
+      item.position.y = .6; o.userData.item = item;
+      const glow = new T.Mesh(new T.RingGeometry(.3, .42, 32), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .5, side: T.DoubleSide, depthWrite: false })); glow.rotation.x = -Math.PI / 2; glow.position.y = .03; o.add(glow);
+      return o;
+    }
     function buildPart(p, opts = {}) {
       let o;
       if (p.shape === 'Group') { o = new T.Group(); for (const c of p.children) o.add(buildPart(c, opts)); }
+      else if (p.shape === 'NPC') o = npc(p, opts);
+      else if (p.shape === 'Vehicle') o = vehicle(p);
+      else if (p.shape === 'Pickup') o = pickup(p);
+      else if (p.shape === 'Zone') {
+        o = new T.Mesh(geometry('Block', p.size, 2), new T.MeshBasicMaterial({ color: 0x34c759, transparent: true, opacity: .18, depthWrite: false }));
+        const edge = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(...p.size)), new T.LineBasicMaterial({ color: 0x1e8e3e }));
+        edge.userData.decor = true; o.add(edge); o.visible = !!opts.editor;
+      }
       else if (p.shape === 'Light') {
         o = new T.Group();
         const bulb = new T.Mesh(geometry('Light', [.4, .4, .4], 1), new T.MeshBasicMaterial({ color: lin(p.color) }));
@@ -327,8 +448,8 @@
     }
     const swatches = {};
     const swatch = m => DRAW[m] ? (swatches[m] = swatches[m] || tex(m).image.toDataURL('image/png')) : '';
-    return { buildPart, buildMap, lighting, skyTexture, material, geometry, animate, dispose, lin, swatch };
+    return { gun, buildPart, buildMap, lighting, skyTexture, material, geometry, animate, dispose, lin, swatch };
   }
 
-  root.MapKit = { SHAPES, SHAPE_NAMES, SHAPE_SIZE, MATS, MAT_LIST, EFFECTS, EFFECT_HELP, MOTIONS, SKIES, MODELS, MODEL_GROUPS, TEMPLATES, LIMIT, clean, count, model, uid, create };
+  root.MapKit = { GAME_SHAPES, ROLES, WEAPONS, SKILLS, PICKUPS, VEHICLES, STEP_DONE, STEP_HELP, NOT_MOVABLE, cleanStory, SHAPES, SHAPE_NAMES, SHAPE_SIZE, MATS, MAT_LIST, EFFECTS, EFFECT_HELP, MOTIONS, SKIES, MODELS, MODEL_GROUPS, TEMPLATES, LIMIT, clean, count, model, uid, create };
 })(typeof window !== 'undefined' ? window : globalThis);
