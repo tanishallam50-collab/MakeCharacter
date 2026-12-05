@@ -249,7 +249,7 @@
     const walls = G('Walls', [
       ...wall('x', 6.1, -8.2, 8.2, [win(-6.2), door(-3, 1.3), win(.5), win(5.5, 1.6)], EXT, 'Brick', F, 3, .2, 'Front wall'),
       ...wall('x', -6.1, -8.2, 8.2, [win(-4.5), win(1, 1, 1.6, 2.4), win(5.5, 1.6)], EXT, 'Brick', F, 3, .2, 'Back wall'),
-      ...wall('z', -8.1, -6, 6, [win(3), win(-3, 1.6)], EXT, 'Brick', F, 3, .2, 'Left wall'),
+      ...wall('z', -8.1, -6, 6, [win(4.8, 1.6), win(-3, 1.6)], EXT, 'Brick', F, 3, .2, 'Left wall'),
       ...wall('z', 8.1, -6, 6, [win(0)], EXT, 'Brick', F, 3, .2, 'Right wall'),
       ...wall('x', 0, -8, 3, [door(-4.5), door(1, 1)], INT, 'Plastic', F, 3, .15, 'Inside wall'),
       ...wall('z', -1, -6, 0, [], INT, 'Plastic', F, 3, .15, 'Inside wall'),
@@ -260,9 +260,9 @@
       P('Block', [0, 3.22, 0], [16.4, .04, 12.4], INT, 'Plastic', { name: 'Ceiling' })]);
     const m = (n, pos, ry = 0) => model(n, pos, [0, ry, 0]), PI = Math.PI;
     const living = G('Living room', [
-      m('Rug', [-3, F, 3.2]), m('Sofa', [-3, F, 1.0]), m('Coffee table', [-3, F, 2.9]), m('TV', [-3, F, 5.6], PI), m('Armchair', [-6.6, F, 2.8], PI / 2),
-      m('Floor lamp', [-7.4, F, 1.0]), m('Bookshelf', [1.9, F, 1.0], -PI / 2), m('Potted plant', [-7.3, F, 5.4]), m('Potted plant', [2.3, F, 5.4]),
-      m('Painting', [-3, 1.9, .1]), m('Open door', [-3, F, 6.02], PI)]);
+      m('TV', [-7.55, F, 2.4], PI / 2), m('Rug', [-5.9, F, 2.4], PI / 2), m('Coffee table', [-5.9, F, 2.4], PI / 2), m('Sofa', [-4.2, F, 2.4], -PI / 2),
+      m('Armchair', [-5.9, F, .95]), m('Floor lamp', [-7.5, F, .6]), m('Bookshelf', [2.75, F, .6], -PI / 2),
+      m('Potted plant', [-1.5, F, 5.5]), m('Potted plant', [2.4, F, 5.5]), m('Painting', [-2, 1.9, .1]), m('Open door', [-3, F, 6.02], PI)]);
     const kitchen = G('Kitchen', [
       m('Kitchen counter', [5.2, F, -5.65]), m('Stove', [6.6, F, -5.65]), m('Kitchen sink', [7.65, F, -3.9], -PI / 2), m('Kitchen counter', [7.65, F, -1.9], -PI / 2),
       m('Fridge', [3.6, F, -5.6]), m('Wall cabinet', [5.4, 2.45, -5.78]), m('Dining table', [5.4, F, 3]),
@@ -273,7 +273,7 @@
       m('Rug', [-4.5, F, -2.6]), m('Potted plant', [-1.6, F, -5.4]), P('Light', [-4.5, 2.9, -3], [.5, .5, .5], '#ffe7c4', 'Neon', { bright: 1.1, range: 8 })]);
     const bathroom = G('Bathroom', [
       m('Bathtub', [1, F, -5.5]), m('Toilet', [-.5, F, -1.2], PI / 2), m('Bathroom sink', [2.65, F, -2.2], -PI / 2), P('Light', [1, 2.9, -3], [.5, .5, .5], '#f4f7ff', 'Neon', { bright: 1, range: 6 })]);
-    return [floors, walls, living, kitchen, bedroom, bathroom, roof, P('Light', [-3, 2.9, 3], [.5, .5, .5], '#ffe7c4', 'Neon', { bright: 1.2, range: 10 })];
+    return [floors, walls, living, kitchen, bedroom, bathroom, roof, P('Light', [-4.5, 2.9, 3], [.5, .5, .5], '#ffe7c4', 'Neon', { bright: 1.2, range: 10 })];
   };
   const MODEL_GROUPS = { Nature: ['Tree', 'Pine tree', 'Bush', 'Rock', 'Flowers'], Buildings: ['Furnished house', 'House', 'Tower', 'Stairs', 'Bridge', 'Fence', 'Road', 'Pool'], Furniture: ['Bench', 'Table', 'Chair', 'Lamp post', 'Car'], Interior: ['Sofa', 'Armchair', 'Coffee table', 'Rug', 'Floor lamp', 'TV', 'Bookshelf', 'Potted plant', 'Painting', 'Kitchen counter', 'Wall cabinet', 'Stove', 'Kitchen sink', 'Fridge', 'Dining table', 'Bed', 'Nightstand', 'Wardrobe', 'Bathtub', 'Toilet', 'Bathroom sink', 'Open door'], Obby: ['Platform', 'Kill brick', 'Jump pad', 'Speed pad', 'Checkpoint', 'Finish', 'Spinner'] };
   const model = (name, pos = [0, 0, 0], rot = [0, 0, 0]) => G(name, MODELS[name](), pos, rot);

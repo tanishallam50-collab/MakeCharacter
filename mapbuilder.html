@@ -161,7 +161,7 @@ body{overflow:auto}
       <h2>How to build a map</h2>
       <ol>
         <li><b>Insert</b> something from the left. It appears in front of you.</li>
-        <li><b>Drag it</b> to slide it along the ground, or use <b>Move</b>, <b>Resize</b> and <b>Rotate</b>.</li>
+        <li><b>Drag it</b> to slide it along the ground, or use <b>Move</b>, <b>Resize</b> and <b>Rotate</b>. Click a model again to pick a piece inside it.</li>
         <li>Pick its <b>colour</b> and <b>material</b> on the right.</li>
         <li>Press <b>Play</b> to play your map as a game: drive, fight and follow the <b>Story</b>.</li>
       </ol>
@@ -259,8 +259,12 @@ function afterSel(){
     else{box=new T.BoxHelper(o,0x1f7ae0);box.material.depthTest=false;box.material.transparent=true;box.renderOrder=5;box.userData.helperFor=o;scene.add(box)}
     selBoxes.push(box);
   }
-  syncGizmo();renderRight();if(ltab==='Explorer')renderLeft();hintNow();
+  syncGizmo();renderRight();if(ltab==='Explorer')markExplorer();hintNow();
 }
+/* highlight the selection in the Explorer without rebuilding it (rebuilding would break double-click) */
+function markExplorer(){const ids=new Set(sel.map(o=>partOf(o).id));let missing=false;
+  for(const id of ids)if(!document.querySelector(`#lpane li[data-id="${CSS.escape(id)}"]`))missing=true;
+  if(missing)return renderLeft();document.querySelectorAll('#lpane li[data-id]').forEach(li=>li.classList.toggle('on',ids.has(li.dataset.id)))}
 function select(list,add){if(add){for(const o of list){const i=sel.indexOf(o);i<0?sel.push(o):sel.splice(i,1)}}else sel=[...list];afterSel()}
 function selCenter(){const b=new T.Box3();for(const o of sel)b.expandByObject(o);return b.getCenter(V())}
 function canScale(){return sel.length===1&&sel[0].isMesh&&partOf(sel[0]).shape!=='Light'}
@@ -300,23 +304,35 @@ const ray=new T.Raycaster(),ptr=new T.Vector2(),groundPlane=new T.Plane(V(0,1,0)
 function setPtr(e){const r=ren.domElement.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,cam)}
 function pickable(exclude=[]){const out=[];root.traverseVisible(o=>{if(o.isMesh&&o.visible&&!o.userData.decor&&!exclude.some(x=>x===o||isInside(o,x)))out.push(o)});return out}
 const isInside=(o,anc)=>{for(let p=o;p;p=p.parent)if(p===anc)return true;return false};
+/* the parts under a hit, from the top-level model down to the single part */
+function chainOf(o){const c=[];for(let p=o;p&&p!==root;p=p.parent)if(isPart(p))c.unshift(p);return c}
 function ownerOf(o,exact){let p=o;while(p&&!isPart(p))p=p.parent;if(!p||exact)return p;while(p.parent&&p.parent!==root&&isPart(p.parent))p=p.parent;return p}
 function surfaceHit(exclude){const h=ray.intersectObjects(pickable(exclude),false).find(x=>x.object.visible);if(h)return h.point;const pt=V();return ray.ray.intersectPlane(groundPlane,pt)?pt:null}
-let drag=null;
+let drag=null,gizmoClick=null;
 const el=ren.domElement;
+/* a click on the move/rotate handles that doesn't drag still picks the piece underneath, one level deeper */
+el.addEventListener('pointerup',e=>{
+  const g=gizmoClick;gizmoClick=null;if(!g||Math.hypot(e.clientX-g.x,e.clientY-g.y)>4||sel.length!==1)return;
+  setPtr(e);const h=ray.intersectObjects(pickable(),false)[0];if(!h)return;const chain=chainOf(h.object),k=chain.indexOf(sel[0]);
+  if(k>=0&&k<chain.length-1&&!partOf(chain[k+1]).locked){const d=chain[k+1];let p=d.parent;while(p&&p!==root){if(isPart(p))expanded.add(partOf(p).id);p=p.parent}select([d]);if(ltab==='Explorer')renderLeft()}
+});
 el.addEventListener('contextmenu',e=>e.preventDefault());
 el.addEventListener('pointerdown',e=>{
   el.focus({preventScroll:true});
   if(e.button===2){drag={kind:'look',x:e.clientX,y:e.clientY};el.setPointerCapture(e.pointerId);return}
   if(e.button===1){drag={kind:'pan',x:e.clientX,y:e.clientY};el.setPointerCapture(e.pointerId);e.preventDefault();return}
-  if(e.button!==0||tc.axis!==null)return;
+  if(e.button!==0)return;
+  if(tc.axis!==null){gizmoClick={x:e.clientX,y:e.clientY};return}
   setPtr(e);const h=ray.intersectObjects(pickable(),false)[0];
-  const o=h&&ownerOf(h.object,e.altKey);
+  /* click picks the whole model; clicking what's already selected goes one level deeper (room, furniture, single part); Alt-click picks the single part */
+  const chain=h?chainOf(h.object):[];
+  const o=e.altKey?chain[chain.length-1]:(chain.find(c=>sel.includes(c))||chain[0]);
   if(o&&!partOf(o).locked){
+    const was=sel.length===1&&sel[0]===o,k=chain.indexOf(o);
     if(!sel.includes(o)||e.shiftKey)select([o],e.shiftKey);
     if(!sel.includes(o)){drag=null;return}
     const b=new T.Box3();for(const s of sel)b.expandByObject(s);
-    drag={kind:'part',x:e.clientX,y:e.clientY,moved:false,start:sel.map(s=>s.getWorldPosition(V())),grab:h.point.clone(),lift:selCenter().y-b.min.y,center0:selCenter()};
+    drag={kind:'part',x:e.clientX,y:e.clientY,moved:false,start:sel.map(s=>s.getWorldPosition(V())),grab:h.point.clone(),lift:selCenter().y-b.min.y,center0:selCenter(),drill:was&&!e.shiftKey&&!e.altKey&&k<chain.length-1?chain[k+1]:null};
   }else drag={kind:'look',x:e.clientX,y:e.clientY,empty:true,shift:e.shiftKey};
   el.setPointerCapture(e.pointerId);
 });
@@ -333,7 +349,8 @@ el.addEventListener('pointermove',e=>{
     liveProps();
   }
 });
-const endDrag=()=>{if(!drag)return;if(drag.kind==='part'&&drag.moved){commit();renderRight()}if(drag.kind==='look'&&drag.empty&&!drag.moved&&!drag.shift&&sel.length)select([]);drag=null};
+const endDrag=()=>{if(!drag)return;if(drag.kind==='part'&&drag.moved){commit();renderRight()}
+  if(drag.kind==='part'&&!drag.moved&&drag.drill&&!partOf(drag.drill).locked){const d=drag.drill;let p=d.parent;while(p&&p!==root){if(isPart(p))expanded.add(partOf(p).id);p=p.parent}select([d]);if(ltab==='Explorer')renderLeft()}if(drag.kind==='look'&&drag.empty&&!drag.moved&&!drag.shift&&sel.length)select([]);drag=null};
 el.addEventListener('pointerup',endDrag);el.addEventListener('pointercancel',endDrag);
 el.addEventListener('wheel',e=>{e.preventDefault();cam.position.addScaledVector(camFwd(),-Math.sign(e.deltaY)*(e.shiftKey?6:2.5))},{passive:false});
 
@@ -633,7 +650,7 @@ $('helpBtn').onclick=()=>$('help').classList.toggle('on');
 $('helpOk').onclick=()=>{$('help').classList.remove('on');store('mapHelpDone','1')};
 $('title').oninput=e=>{title=e.target.value.slice(0,60)};$('title').onchange=()=>{title=title.trim()||'My map';commit()};
 function hintNow(){
-  const what=sel.length===1?partOf(sel[0]).name:sel.length?`${sel.length} things`:'';
+  const what=sel.length===1?partOf(sel[0]).name+(isG(sel[0])?' (click it again to pick a piece inside)':''):sel.length?`${sel.length} things`:'';
   const t={select:'Click to select. Drag a part to slide it.',move:'Drag the arrows to move, or drag the part itself.',scale:canScale()?'Drag the handles to change the size.':'Resize works on one part at a time (not models).',rotate:'Drag the rings to turn it. R turns 90°, T tips it over.'}[tool];
   $('hint').textContent=(what?what+' · ':'')+(sel.length?t:'Insert something from the left, or click a part. Right-drag to look, W A S D to fly.');
 }
@@ -691,7 +708,7 @@ function fileHTML(){
   ${list.length?`<ul class="list">${list.map((m,i)=>`<li><span>${esc(m.title||'Map')} · ${MK.count(m.parts||[])} parts</span><button class="b" data-open="${i}">Open</button><button class="b" data-rm="${i}">Delete</button></li>`).join('')}</ul>`:'<p class="note">Nothing saved yet.</p>'}
   <h3>Files</h3><div class="acts"><button class="b" data-fx="download">Download map file</button><label class="file">Open map file<input type="file" id="openMap" accept=".json,application/json"></label></div>
   <p class="note">Maps can also be used as the set in the <a href="animator.html">Animator</a> and the <a href="cutscene.html">Storyboard editor</a>: pick "Your maps" on their map tab.</p>
-  <h3>Keyboard</h3><div class="keys"><kbd>1 2 3 4</kbd><span>Select, Move, Resize, Rotate</span><kbd>W A S D</kbd><span>Fly (Q down, E up, Shift faster)</span><kbd>Right-drag</kbd><span>Look around</span><kbd>F</kbd><span>Fly to the selection</span><kbd>R / T</kbd><span>Turn 90° / tip over</span><kbd>Ctrl+D</kbd><span>Duplicate</span><kbd>Ctrl+C / V</kbd><span>Copy / paste</span><kbd>Ctrl+G / U</kbd><span>Group / ungroup</span><kbd>Delete</kbd><span>Delete</span><kbd>Ctrl+Z / Y</kbd><span>Undo / redo</span><kbd>Alt-click</kbd><span>Pick one part inside a model</span><kbd>F5</kbd><span>Play the map as a game</span></div>`;
+  <h3>Keyboard</h3><div class="keys"><kbd>1 2 3 4</kbd><span>Select, Move, Resize, Rotate</span><kbd>W A S D</kbd><span>Fly (Q down, E up, Shift faster)</span><kbd>Right-drag</kbd><span>Look around</span><kbd>F</kbd><span>Fly to the selection</span><kbd>R / T</kbd><span>Turn 90° / tip over</span><kbd>Ctrl+D</kbd><span>Duplicate</span><kbd>Ctrl+C / V</kbd><span>Copy / paste</span><kbd>Ctrl+G / U</kbd><span>Group / ungroup</span><kbd>Delete</kbd><span>Delete</span><kbd>Ctrl+Z / Y</kbd><span>Undo / redo</span><kbd>Click again</kbd><span>Pick a smaller piece inside a model (room, furniture, single part)</span><kbd>Alt-click</kbd><span>Pick the single part straight away</span><kbd>F5</kbd><span>Play the map as a game</span></div>`;
 }
 function openFiles(){$('fileSheet').innerHTML=fileHTML();$('fileBox').classList.add('on');$('fileSheet').querySelector('button').focus()}
 $('fileBtn').onclick=openFiles;

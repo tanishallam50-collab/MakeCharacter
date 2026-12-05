@@ -85,6 +85,7 @@ A simple building tool in the style of Roblox Studio:
 - **Furnished house:** a model with a living room, kitchen, bedroom and bathroom.
   - Its walls have real doorways and glass windows, and each room has its own lights.
   - Every room is its own group in the Explorer, with the floors, walls and roof as separate groups. Hide the **Roof** to work inside.
+  - **Every piece is editable.** Click once to pick the whole house. Click the same spot again to go one level deeper: the room, then the piece of furniture, then a single part (like one sofa cushion). Alt-click picks the single part straight away, and the Explorer shows every level. Each level can be moved, turned, resized, recoloured, re-materialled, duplicated, ungrouped or deleted.
   - All the furniture is also in Insert → **Interior**: sofa, armchair, coffee table, rug, floor lamp, TV, bookshelf, plant, painting, kitchen counter, wall cabinet, stove, kitchen sink, fridge, dining table, bed, nightstand, wardrobe, bathtub, toilet, bathroom sink and an open door.
 - **Animate tab:** opens the Animator on top of the builder, with your map as the set.
   - **Add the map's characters** brings in the characters you placed, starting where they stand.
