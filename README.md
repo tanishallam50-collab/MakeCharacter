@@ -9,14 +9,9 @@ Browser tools that share the same characters:
 
 They are plain HTML files built with [three.js](https://threejs.org/), with no build step. Open `index.html`, or serve the folder (for example `python3 -m http.server`) so the community gallery can load.
 
-## Putting the site online (one-time)
+## Hosting
 
-The site is meant to run on GitHub Pages:
-
-1. In the repository on GitHub, go to **Settings → Pages**.
-2. Under **Build and deployment → Source**, choose **GitHub Actions**.
-
-The **Deploy website** workflow then publishes the site on every push to `main`, at `https://tanishallam50-collab.github.io/makecharacter/`.
+The site is hosted on **Vercel**, which rebuilds it on every push to `main`. That includes the commits the gallery robot makes, so there is no build step to run yourself.
 
 ## Publishing (characters, movies and animations)
 
@@ -34,13 +29,13 @@ Anyone can publish what they make to the website and choose who can see it:
 - `community.html` lists everything public. Its **My work** tab lets creators change a work's setting or delete it.
 - The creator of a work can always change its setting or delete it. Someone with "edit" access can change the work itself, but not its setting or its creator.
 
-This needs a small database, because a static site can't keep things private or decide who may edit. It uses **Firebase** (Google's free hosted database with Google sign-in). GitHub Pages stays as the host. The permission rules are in `firestore.rules`, and they are what actually enforces the settings. Until Firebase is set up, the Publish button explains that publishing is off, and everything else works as before.
+This needs a small database, because a static site can't keep things private or decide who may edit. It uses **Firebase** (Google's free hosted database with Google sign-in). Vercel stays as the host. The permission rules are in `firestore.rules`, and they are what actually enforces the settings. Until Firebase is set up, the Publish button explains that publishing is off, and everything else works as before.
 
 ### Turning on publishing (one-time, about 10 minutes)
 
 1. Go to [console.firebase.google.com](https://console.firebase.google.com), press **Create a project**, and name it (for example `makecharacter`). Google Analytics isn't needed.
 2. **Build → Authentication → Get started → Sign-in method → Google**. Turn it on, pick your support email and save.
-3. Still in Authentication, open **Settings → Authorized domains → Add domain**. Add `tanishallam50-collab.github.io`.
+3. Still in Authentication, open **Settings → Authorized domains → Add domain**. Add your Vercel domain, for example `makecharacter.vercel.app`, and any custom domain you use. Use the domain only, without `https://`. Sign-in works only on domains in this list, so Vercel preview links won't allow sign-in unless you add them too.
 4. **Build → Firestore Database → Create database**. Choose a location near you and **production mode**.
 5. In Firestore, open the **Rules** tab. Replace everything with the contents of `firestore.rules` from this repository, then press **Publish**.
 6. In Firestore, open **Indexes → Composite → Create index**:
@@ -62,7 +57,7 @@ This needs a small database, because a static site can't keep things private or 
    ```
 
    These values are meant to be public, because every visitor's browser needs them. The rules protect the data.
-8. Commit and push. The site redeploys, and **Publish** works.
+8. Commit and push. Vercel redeploys, and **Publish** works.
 
 If you use the Firebase CLI, steps 5 and 6 are `firebase deploy --only firestore` (it uses `firebase.json`).
 
