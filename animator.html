@@ -196,6 +196,8 @@ body{overflow:auto}
       <span class="sp"></span>
       <button class="b" id="addKey" title="Add a keyframe for the selected joint here (K)">+ Key joint</button>
       <button class="b" id="addPoseKey" title="Keyframe every joint and the body position here (Shift+K)">+ Key whole pose</button>
+      <button class="b" id="copyKeys" title="Copy the selected keyframes (Ctrl+C)">Copy keys</button>
+      <button class="b" id="pasteKeys" title="Paste keyframes at the red line (Ctrl+V)" disabled>Paste keys</button>
       <button class="b" id="delKey" title="Delete the selected keyframes (Delete)">Delete keys</button>
     </div>
     <div class="tlb" id="tlb"><div class="tg" id="tg"></div></div>
@@ -530,6 +532,27 @@ function deleteKeys(){
   const nK=selKeys.size;for(const g of Object.values(P.tracks))for(const j of ROWS)if(g[j])g[j]=g[j].filter(k=>!selKeys.has(k));P.cam=P.cam.filter(k=>!selKeys.has(k));
   selKeys.clear();tlDirty=true;commit();renderPanel();toast(nK===1?'Deleted 1 keyframe':`Deleted ${nK} keyframes`)}
 function addPoseKey(){if(!sel.a)return toast('Pick a character first: click them in the view');for(const j of ['pos','rot',...JOINTS])setKey(sel.a,j,valueAt(sel.a,j));commit();renderPanel();toast(`Whole pose keyframed at ${cur.toFixed(2)} s`)}
+/* copy and paste selected keyframes; times stay the same distance apart, starting at the red line */
+let keyClip=null,lastCopy='';
+function copyKeys(){
+  if(!selKeys.size)return toast('Click keyframes ◆ on the timeline first (Shift-click for more)');
+  const items=[];
+  for(const[id,g]of Object.entries(P.tracks))for(const j of ROWS)for(const k of g[j]||[])if(selKeys.has(k))items.push({a:id,j,t:k.t,v:Array.isArray(k.v)?[...k.v]:k.v,e:k.e});
+  for(const k of P.cam)if(selKeys.has(k))items.push({a:'cam',j:'cam',t:k.t,v:{p:[...k.p],l:[...k.l]},e:k.e});
+  const t0=Math.min(...items.map(i=>i.t));items.forEach(i=>i.dt=+(i.t-t0).toFixed(2));
+  keyClip=items;lastCopy='keys';$('pasteKeys').disabled=false;toast(items.length===1?'Copied 1 keyframe':`Copied ${items.length} keyframes`);
+}
+function pasteKeys(){
+  if(!keyClip)return toast('Copy some keyframes first');if(playing)stop();
+  const actorsIn=[...new Set(keyClip.filter(i=>i.a!=='cam').map(i=>i.a))];
+  /* keys from one character go onto whoever is selected, so you can copy a move to someone else */
+  const map=id=>id==='cam'?'cam':actorsIn.length===1&&sel.a?sel.a:id;
+  selKeys.clear();let n=0,skipped=0;
+  for(const i of keyClip){const a=map(i.a),t=snap(cur+i.dt);if(a!=='cam'&&!castById(a)||t>P.len+1e-6){skipped++;continue}
+    selKeys.add(setKey(a,i.j,a==='cam'?{p:[...i.v.p],l:[...i.v.l]}:Array.isArray(i.v)?[...i.v]:i.v,t,i.e));n++}
+  tidyAll();commit();renderPanel();toast(`Pasted ${n} keyframe${n===1?'':'s'} at ${cur.toFixed(2)} s${skipped?` (${skipped} went past the end)`:''}`);
+}
+$('copyKeys').onclick=copyKeys;$('pasteKeys').onclick=pasteKeys;
 $('addKey').onclick=addKeyHere;$('addPoseKey').onclick=addPoseKey;$('delKey').onclick=deleteKeys;
 
 /* ---------- view tools ---------- */
@@ -652,7 +675,7 @@ function fileHTML(){
   <h2>Animation files</h2><div class="acts"><button class="b" data-act="saveFile">Save animation file</button><label class="file">Open animation file<input type="file" id="openFile" accept=".json,application/json"></label></div>
   <p class="note">Your work also saves itself in this browser.</p>
   <h2>Start again</h2><div class="acts"><button class="b" data-act="example">Load the example</button><button class="b" data-act="blank">New empty animation</button></div>
-  <h2>Keyboard</h2><div class="keys"><kbd>Space</kbd><span>Play or pause</span><kbd>K</kbd><span>Keyframe the selected joint</span><kbd>Shift+K</kbd><span>Keyframe the whole pose</span><kbd>Delete</kbd><span>Delete selected keyframes</span><kbd>R</kbd> <span>Rotate handle</span><kbd>T</kbd><span>Move handle (whole body)</span><kbd>← →</kbd><span>Step 0.05 s (Shift: jump to keyframes)</span><kbd>Home</kbd><span>Go to the start</span><kbd>V</kbd><span>Free view / camera view</span><kbd>F</kbd><span>Focus on the selected character</span><kbd>Ctrl+C / V</kbd><span>Copy / paste pose</span><kbd>Ctrl+Z</kbd><span>Undo (Ctrl+Y redo)</span><kbd>Esc</kbd><span>Deselect</span></div>
+  <h2>Keyboard</h2><div class="keys"><kbd>Space</kbd><span>Play or pause</span><kbd>K</kbd><span>Keyframe the selected joint</span><kbd>Shift+K</kbd><span>Keyframe the whole pose</span><kbd>Delete</kbd><span>Delete selected keyframes</span><kbd>R</kbd> <span>Rotate handle</span><kbd>T</kbd><span>Move handle (whole body)</span><kbd>← →</kbd><span>Step 0.05 s (Shift: jump to keyframes)</span><kbd>Home</kbd><span>Go to the start</span><kbd>V</kbd><span>Free view / camera view</span><kbd>F</kbd><span>Focus on the selected character</span><kbd>Ctrl+C / V</kbd><span>Copy / paste the selected keyframes (with none selected: the pose at the red line)</span><kbd>Ctrl+Z</kbd><span>Undo (Ctrl+Y redo)</span><kbd>Esc</kbd><span>Deselect</span></div>
   <p class="note">Want something simpler? The <a href="cutscene.html">storyboard editor</a> makes movies from ready-made shots.</p>`;
 }
 function renderPanel(){
@@ -694,7 +717,7 @@ ed.addEventListener('click',e=>{
   if(a==='key')addKeyHere();
   if(a==='reset'){const tj=trackFor();setKey(sel.a,tj,tj==='pos'?[0,0,0]:REST[tj]||[0,0,0]);commit();renderPanel()}
   if(a==='delHere'){const k=keyAt(sel.a,trackFor());if(k){selKeys.clear();selKeys.add(k);deleteKeys()}}
-  if(a==='copy'){clip=poseNow(sel.a);toast('Pose copied');renderPanel()}
+  if(a==='copy'){clip=poseNow(sel.a);lastCopy='pose';toast('Pose copied');renderPanel()}
   if(a==='paste'&&clip){for(const j of JOINTS)setKey(sel.a,j,clip[j]);commit();renderPanel();toast(`Pose pasted at ${cur.toFixed(2)} s`)}
   if(a==='mirror'){mirrorPose(sel.a);commit();renderPanel()}
   if(a==='walk'){const err=walkSteps(sel.a);if(err)toast(err);else{commit();renderPanel();toast('Walk steps added')}}
@@ -723,7 +746,9 @@ document.addEventListener('keydown',e=>{
   const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
   if(mod&&k==='z'){e.preventDefault();e.shiftKey?$('redo').click():$('undo').click();return}
   if(mod&&k==='y'){e.preventDefault();$('redo').click();return}
-  if(mod&&k==='c'&&sel.a){clip=poseNow(sel.a);toast('Pose copied');if(tab==='Pose')renderPanel();return}
+  if(mod&&k==='c'&&selKeys.size){copyKeys();return}
+  if(mod&&k==='c'&&sel.a){clip=poseNow(sel.a);lastCopy='pose';toast('Pose copied');if(tab==='Pose')renderPanel();return}
+  if(mod&&k==='v'&&keyClip&&(lastCopy==='keys'||!clip)){pasteKeys();return}
   if(mod&&k==='v'&&sel.a&&clip){if(playing)stop();for(const j of JOINTS)setKey(sel.a,j,clip[j]);commit();renderPanel();toast('Pose pasted');return}
   if(mod)return;
   if(e.key===' '&&!e.target.closest('button')){e.preventDefault();$('play').click()}
