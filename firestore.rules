@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Published characters, storyboard movies and animations.
+// Published characters, storyboard movies, animations and maps.
 // works/{id}               listing: type, title, creator, sharing setting, thumbnail, times
 // works/{id}/content/main  the character or project itself, as a JSON string
 //
@@ -24,7 +24,7 @@ service cloud.firestore {
                                'createdAt', 'updatedAt', 'updatedBy', 'updatedByName'])
         && d.keys().hasAll(['type', 'title', 'owner', 'ownerName', 'access', 'thumb', 'remixOf',
                             'createdAt', 'updatedAt', 'updatedBy', 'updatedByName'])
-        && d.type in ['character', 'movie', 'animation']
+        && d.type in ['character', 'movie', 'animation', 'map']
         && d.access in ['private', 'view', 'remix', 'edit']
         && d.title is string && d.title.size() > 0 && d.title.size() <= 60
         && d.ownerName is string && d.ownerName.size() > 0 && d.ownerName.size() <= 40

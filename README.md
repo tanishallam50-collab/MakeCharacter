@@ -3,6 +3,7 @@
 Browser tools that share the same characters:
 
 - **Character Studio** (`index.html`): design a 3D character.
+- **Map Builder** (`mapbuilder.html`): build 3D maps from parts and models, then walk around them.
 - **Community** (`community.html`): browse what people have published.
 - **Animator** (`animator.html`): a keyframe animation editor. Pose each joint, keyframe it on a timeline, and the characters move smoothly from keyframe to keyframe.
 - **Storyboard editor** (`cutscene.html`): the simple way to make a movie from ready-made shots.
@@ -13,7 +14,7 @@ They are plain HTML files built with [three.js](https://threejs.org/), with no b
 
 The site is hosted on **Vercel**, which rebuilds it on every push to `main`. That includes the commits the gallery robot makes, so there is no build step to run yourself.
 
-## Publishing (characters, movies and animations)
+## Publishing (characters, maps, movies and animations)
 
 Anyone can publish what they make to the website and choose who can see it:
 
@@ -66,9 +67,30 @@ If you use the Firebase CLI, steps 5 and 6 are `firebase deploy --only firestore
 - **Removing something:** delete it in the Firestore console (**Data → works**).
 - **Uploaded pictures:** shirt pictures people upload are never published.
 
+**When the rules change:** paste `firestore.rules` into Firestore's **Rules** tab and press **Publish** again. For example, maps needed a rules update before they could be published.
+
 ### Older GitHub gallery
 
 Characters shared through the earlier GitHub-issue gallery (`characters/gallery.json`) still show up in the Studio's Saved tab and in the editors' character pickers. The workflow in `.github/workflows/gallery.yml` still accepts them. You can delete that workflow and its script now that publishing exists.
+
+## Map Builder
+
+A simple building tool in the style of Roblox Studio:
+
+- **Parts:** block, ramp, corner ramp, cylinder, ball, cone, ring, sign (with text), light and spawn point.
+- **Materials:** 23 drawn textures: plastic, smooth, wood, planks, brick, concrete, cobblestone, slate, marble, granite, grass, sand, dirt, tiles, roof shingles, fabric, metal, diamond plate, glass, ice, water, neon and grid. Any part can have any colour, and can be made see-through.
+- **Models:** trees, pine trees, bushes, rocks, flowers, a house, a tower, stairs, a bridge, a fence, a road, a pool, a bench, a table, a chair, a lamp post and a car. Obby pieces too: platform, kill brick, jump pad, speed pad, checkpoint, finish and spinner.
+- **Templates:** Baseplate, Grass field, Obby, Small town and Empty sky.
+- **Tools:**
+  - Select, Move, Resize and Rotate handles, with grid snap (0.25 to 2 m), turn snap (15°, 45° or 90°) and local or world directions
+  - drag parts along surfaces
+  - duplicate, copy and paste, group and ungroup, turn 90° and tip over, undo and redo
+- **Explorer:** every part and model in a tree, where you can select, hide and lock them. **Properties:** name, position, rotation, size, colour, material, see-through, solid, touch effect (kill, bounce, speed, checkpoint, win) and movement (spin, bob, slide).
+- **World:** sky (day, sunset, night, overcast, space, studio), time of day, fog, brightness and shadows.
+- **Camera:** like Roblox Studio. Right-drag to look, W A S D to fly, Q and E to go down and up, scroll to zoom, F to focus.
+- **Play test:** walk around your map as any of your characters. W A S D to move, Space to jump. Touch effects and moving parts work, and it times your run to the finish.
+- **Saving:** maps save themselves in the browser. You can also save several maps, download or open map files, or publish them like everything else.
+- **Using maps elsewhere:** maps can be the set in the Animator (Scene tab) and the Storyboard editor (Set tab), under **Your maps**.
 
 ## Animator
 

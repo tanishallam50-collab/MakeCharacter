@@ -73,6 +73,7 @@
   };
 
   function render(msg = '') {
+    if (cloud === null && window.Cloud) { cloud = window.Cloud; cloud.onUser(() => { if (back.classList.contains('on')) render(); }); }
     const head = `<button class="sh-x" data-sh="close" aria-label="Close">Close</button>`;
     if (cloud === undefined) { box.innerHTML = head + `<h2>Publish</h2><p class="sh-note">Connecting…</p>`; return; }
     if (cloud === null) {

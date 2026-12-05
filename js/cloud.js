@@ -84,4 +84,4 @@ async function start() {
   return api;
 }
 
-start().then(api => { window.Cloud = api; done(api); }, e => { console.warn('Publishing could not start:', e); done(null); });
+start().then(api => { window.Cloud = api; done(api); if (api) dispatchEvent(new Event('cloud-ready')); }, e => { console.warn('Publishing could not start:', e); done(null); });

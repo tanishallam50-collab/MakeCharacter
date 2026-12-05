@@ -121,6 +121,7 @@ body{overflow:auto}
     <div class="bar">
       <a href="index.html">Character Studio</a>
       <a href="animator.html">Animator</a>
+      <a href="mapbuilder.html">Map Builder</a>
       <a href="community.html">Community</a>
       <input id="mtitle" aria-label="Movie title" maxlength="60">
       <button class="b" id="pub">Publish</button>
@@ -149,6 +150,8 @@ body{overflow:auto}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="js/character.js"></script>
 <script src="js/sets.js"></script>
+<script src="js/mapkit.js"></script>
+<script src="js/mapsources.js"></script>
 <script src="js/firebase-config.js"></script>
 <script type="module" src="js/cloud.js"></script>
 <script src="js/share-ui.js"></script>
@@ -192,7 +195,8 @@ function cleanProject(o){
   const shots=o.shots.slice(0,60).map(s=>{s=s&&typeof s==='object'?s:{};const acts={};
     for(const id of ids){const a=s.acts&&s.acts[id]||{};acts[id]={in:a.in!==false,mark:Math.max(0,Math.min(4,Math.round(+a.mark||0))),face:pickOf(a.face,FACES,'Camera'),pose:pickOf(a.pose,K.OPTS.pose,'Stand'),expr:pickOf(a.expr,K.OPTS.expr,'Smile'),say:str(a.say,140)}}
     return{dur:Math.max(1,Math.min(15,+s.dur||4)),cam:pickOf(s.cam,Object.keys(CAMS),'Wide'),focus:ids.includes(s.focus)?s.focus:(ids[0]||''),caption:str(s.caption,140),fade:!!s.fade,acts}});
-  return{title:str(o.title,60)||'My movie',set:pickOf(o.set,Object.keys(SETS),'Studio'),cast,shots:shots.length?shots:[blankShot(null,cast)]};
+  let map=null;if(o.set==='Custom'){try{map=MapKit.clean(o.map)}catch(e){}}
+  return{title:str(o.title,60)||'My movie',set:map?'Custom':pickOf(o.set,Object.keys(SETS),'Studio'),...(map?{map}:{}),cast,shots:shots.length?shots:[blankShot(null,cast)]};
 }
 let P=cleanProject(window.claude?.hot?.data)||cleanProject(read('cutsceneProject'))||example();
 window.claude?.hot?.snapshot?.(()=>P);
@@ -277,7 +281,7 @@ function castHTML(){
   <button class="b go" data-act="addCast" ${P.cast.length>=5?'disabled':''}>Add a character</button>`;
 }
 function setHTML(){
-  return`<h2>Where does it happen?</h2><div class="sets" data-k="set">${Object.entries(SETS).map(([k,v])=>`<button type="button" data-v="${k}" aria-pressed="${P.set===k}" ><i style="background:linear-gradient(${v.c[0]} 0 58%,${v.c[1]} 58%)"></i><b>${k}</b><small>${v.d}</small></button>`).join('')}</div>`;
+  return`<h2>Where does it happen?</h2><div class="sets" data-k="set">${Object.entries(SETS).map(([k,v])=>`<button type="button" data-v="${k}" aria-pressed="${P.set===k}" ><i style="background:linear-gradient(${v.c[0]} 0 58%,${v.c[1]} 58%)"></i><b>${k}</b><small>${v.d}</small></button>`).join('')}</div><h2>Your maps</h2>${P.set==='Custom'&&P.map?`<p class="note">Using your map <b>${esc(P.map.title)}</b>. Pick a set above to go back.</p>`:''}<div id="mapList"></div>`;
 }
 function movieHTML(){
   return`<h2>Make a video</h2><p class="note" style="margin:-4px 0 10px">Plays the whole movie and records it, speech bubbles and captions included. It takes ${total().toFixed(0)} seconds.</p>
@@ -290,6 +294,7 @@ function renderPanel(){
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));
   document.querySelector('[data-tab="Shot"]').textContent=`Shot ${sel+1}`;
   $('ed').innerHTML=tab==='Shot'?shotHTML():tab==='Cast'?castHTML():tab==='Set'?setHTML():movieHTML();
+  if(tab==='Set'&&window.MapSources)MapSources.render($('mapList'),m=>{P.set='Custom';P.map=m;changed();toast(`Using your map "${m.title}"`)});
   paintThumbs($('ed'),P.cast.map(c=>c.character));
 }
 function renderBoard(){
@@ -321,10 +326,12 @@ const kit=K.create(T);thumbOf=K.thumbnailer(T);
 /* sets (js/sets.js) */
 const {BUILD,sky,lin}=SceneSets.create(T);
 let setG=null,curSet='';
+const mk=MapKit.create(T);let curMap=null;
 function applySet(){
-  if(curSet===P.set)return;curSet=P.set;
-  if(setG){scene.remove(setG);setG.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
-  setG=new T.Group();const cfg=BUILD[P.set](setG);scene.add(setG);
+  if(curSet===P.set&&(P.set!=='Custom'||curMap===P.map))return;curSet=P.set;curMap=P.map;
+  if(setG){scene.remove(setG);mk.dispose(setG);setG.traverse(o=>{if(o.geometry&&!o.userData.part)o.geometry.dispose()})}
+  setG=new T.Group();const cfg=P.set==='Custom'&&P.map?mk.buildMap(P.map,setG):BUILD[P.set](setG);scene.add(setG);
+  if(cfg.sun)key.position.set(...cfg.sun).setLength(12);else key.position.set(4,8,5);
   scene.background=sky(...cfg.sky);scene.fog=cfg.fog?new T.Fog(lin(cfg.fog[0]),cfg.fog[1],cfg.fog[2]):null;
   hemi.color.set(cfg.hemi[0]);hemi.groundColor.set(cfg.hemi[1]);hemi.intensity=cfg.hemi[2];key.color.set(cfg.key[0]);key.intensity=cfg.key[1];fill.color.set(cfg.fill[0]);fill.intensity=cfg.fill[1];
 }

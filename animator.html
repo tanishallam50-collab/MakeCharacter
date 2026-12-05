@@ -159,6 +159,7 @@ body{overflow:auto}
   <div class="bar">
     <a href="index.html">Character Studio</a>
     <a href="cutscene.html">Storyboard</a>
+    <a href="mapbuilder.html">Map Builder</a>
     <a href="community.html">Community</a>
     <input id="title" aria-label="Animation title" maxlength="60">
     <button class="b" id="pub">Publish</button>
@@ -218,6 +219,8 @@ body{overflow:auto}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/TransformControls.js"></script>
 <script src="js/character.js"></script>
 <script src="js/sets.js"></script>
+<script src="js/mapkit.js"></script>
+<script src="js/mapsources.js"></script>
 <script src="js/firebase-config.js"></script>
 <script type="module" src="js/cloud.js"></script>
 <script src="js/share-ui.js"></script>
@@ -308,7 +311,8 @@ function cleanProject(o){
         const v=kd==='vec'?vec(k.v,60):kd==='rot'?vec(k.v,12):j==='expr'?(K.OPTS.expr.includes(k.v)?k.v:null):typeof k.v==='string'?str(k.v,120):null;
         return v===null?null:{t:kt(k),v,e:ke(k)}}).filter(Boolean))}}
   const cam=Array.isArray(o.cam)?tidy(o.cam.slice(0,300).map(k=>{const p=vec(k&&k.p,200),l=vec(k&&k.l,200);return p&&l?{t:kt(k),p,l,e:ke(k)}:null}).filter(Boolean)):[];
-  return{v:1,title:str(o.title,60)||'My animation',set:S.SETS[o.set]?o.set:'Studio',len,cast,tracks,cam};
+  let map=null;if(o.set==='Custom'){try{map=MapKit.clean(o.map)}catch(e){}}
+  return{v:1,title:str(o.title,60)||'My animation',set:map?'Custom':S.SETS[o.set]?o.set:'Studio',...(map?{map}:{}),len,cast,tracks,cam};
 }
 
 /* ---------- history ---------- */
@@ -343,10 +347,12 @@ const helpers=[grid,camHelper,camBody];
 /* map */
 const {BUILD,sky,lin}=S.create(T);
 let setG=null,curSet='';
+const mk=MapKit.create(T);let curMap=null;
 function applySet(){
-  if(curSet===P.set)return;curSet=P.set;
-  if(setG){scene.remove(setG);setG.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
-  setG=new T.Group();const cfg=BUILD[P.set](setG);scene.add(setG);
+  if(curSet===P.set&&(P.set!=='Custom'||curMap===P.map))return;curSet=P.set;curMap=P.map;
+  if(setG){scene.remove(setG);mk.dispose(setG);setG.traverse(o=>{if(o.geometry&&!o.userData.part)o.geometry.dispose()})}
+  setG=new T.Group();const cfg=P.set==='Custom'&&P.map?mk.buildMap(P.map,setG):BUILD[P.set](setG);scene.add(setG);
+  if(cfg.sun)sun.position.set(...cfg.sun).setLength(12);else sun.position.set(4,8,5);
   scene.background=sky(...cfg.sky);scene.fog=cfg.fog?new T.Fog(lin(cfg.fog[0]),cfg.fog[1]*2,cfg.fog[2]*2):null;
   hemi.color.set(cfg.hemi[0]);hemi.groundColor.set(cfg.hemi[1]);hemi.intensity=cfg.hemi[2];sun.color.set(cfg.key[0]);sun.intensity=cfg.key[1];fill.color.set(cfg.fill[0]);fill.intensity=cfg.fill[1];
 }
@@ -665,6 +671,7 @@ function poseHTML(){
 }
 function sceneHTML(){
   return`<h2>Map</h2><div class="sets" data-k="set">${Object.entries(S.SETS).map(([nm,x])=>`<button data-v="${esc(nm)}" aria-pressed="${nm===P.set}" ><i style="background:linear-gradient(${x.c[0]} 0 58%,${x.c[1]} 58%)"></i><b>${esc(nm)}</b><small>${esc(x.d)}</small></button>`).join('')}</div>
+  <h2>Your maps</h2>${P.set==='Custom'&&P.map?`<p class="note">Using your map <b>${esc(P.map.title)}</b>. Pick a set above to go back.</p>`:''}<div id="mapList"></div>
   <h2>Characters</h2><ul class="cast">${P.cast.map((c,i)=>`<li><img alt="" data-i="${i}"><b>${esc(c.character.name||'Unnamed')}</b><button class="b" data-act="pick" data-id="${c.id}">Animate</button><button class="b" data-act="rmCast" data-id="${c.id}" aria-label="Remove ${esc(c.character.name)}">Remove</button></li>`).join('')}</ul>
   <div class="acts"><button class="b go" data-act="addCast">+ Add a character</button></div>
   <h2>Length</h2><div class="row"><div class="lab"><span>Animation length</span><b id="lenV">${P.len} s</b></div><input type="range" id="lenR" min="2" max="60" step="1" value="${Math.round(P.len)}" aria-label="Animation length in seconds"></div>
@@ -688,6 +695,7 @@ function fileHTML(){
 function renderPanel(){
   const ed=$('ed'),y=ed.parentElement.scrollTop;
   ed.innerHTML=tab==='Pose'?poseHTML():tab==='Scene'?sceneHTML():tab==='Camera'?cameraHTML():fileHTML();
+  if(tab==='Scene')MapSources.render($('mapList'),m=>{P.set='Custom';P.map=m;applySet();commit();renderPanel();toast(`Using your map "${m.title}"`)});
   ed.parentElement.scrollTop=y;paintThumbs(ed,P.cast.map(c=>c.character));slidersDirty=false;hintNow();
 }
 function updateSliders(){

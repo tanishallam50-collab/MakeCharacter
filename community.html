@@ -46,13 +46,14 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(
   <a href="index.html">Character Studio</a>
   <a href="animator.html">Animator</a>
   <a href="cutscene.html">Storyboard</a>
+  <a href="mapbuilder.html">Map Builder</a>
   <a href="community.html" aria-current="page">Community</a>
   <span class="sp"></span>
   <span id="who"></span>
 </header>
 <main>
   <h1>Community</h1>
-  <p class="lead">Characters, movies and animations people have published. Open one to look at it, remix it or edit it, depending on what its creator allows.</p>
+  <p class="lead">Characters, maps, movies and animations people have published. Open one to look at it, remix it or edit it, depending on what its creator allows.</p>
   <div class="tabs" role="tablist" id="tabs"></div>
   <div id="list" aria-live="polite"></div>
 </main>
@@ -64,9 +65,9 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=t=>{$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>$('toast').classList.remove('on'),2600)};
-const TABS=[['character','Characters'],['movie','Movies'],['animation','Animations'],['mine','My work']];
-const PAGE={character:'index.html',movie:'cutscene.html',animation:'animator.html'};
-const KIND={character:'Character',movie:'Movie',animation:'Animation'};
+const TABS=[['character','Characters'],['map','Maps'],['movie','Movies'],['animation','Animations'],['mine','My work']];
+const PAGE={character:'index.html',map:'mapbuilder.html',movie:'cutscene.html',animation:'animator.html'};
+const KIND={character:'Character',map:'Map',movie:'Movie',animation:'Animation'};
 const ACCESS={private:'Private',view:'Anyone can view',remix:'Anyone can remix',edit:'Anyone can edit'};
 const safeThumb=t=>/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(t||'')?t:'';
 const ago=ms=>{if(!ms)return'';const d=(Date.now()-ms)/1000;if(d<90)return'just now';if(d<5400)return Math.round(d/60)+' min ago';if(d<129600)return Math.round(d/3600)+' h ago';if(d<2592000)return Math.round(d/86400)+' days ago';return new Date(ms).toLocaleDateString()};
@@ -99,7 +100,7 @@ async function show(){
     const list=cache[key]=tab==='mine'?await cloud.listMine():await cloud.listPublic(tab);
     if(tab!==(key.startsWith('mine')?'mine':key))return;
     box.innerHTML=list.length?`<div class="grid">${list.map(w=>card(w,tab==='mine')).join('')}</div>`:
-      `<p class="empty">${tab==='mine'?'Nothing yet. Use Publish in Character Studio, the Animator or the Storyboard editor.':'Nothing published here yet.'}</p>`;
+      `<p class="empty">${tab==='mine'?'Nothing yet. Use Publish in Character Studio, the Map Builder, the Animator or the Storyboard editor.':'Nothing published here yet.'}</p>`;
   }catch(e){box.innerHTML='<p class="empty">Could not load this list. Try again in a moment.</p>'}
 }
 $('list').addEventListener('change',async e=>{const s=e.target.closest('[data-acc]');if(!s)return;s.disabled=true;
@@ -108,7 +109,8 @@ $('list').addEventListener('click',async e=>{const b=e.target.closest('[data-del
   const title=b.closest('.card').querySelector('b').textContent;if(!confirm(`Delete "${title}" from the website? This can't be undone.`))return;
   b.disabled=true;try{await cloud.remove(b.dataset.del);cache={};toast('Deleted');show()}catch(err){b.disabled=false;toast('Could not delete. Try again.')}});
 tabs();show();
-window.cloudReady.then(c=>{cloud=c;if(c)c.onUser(()=>{who();cache={};show()});else{who();show()}});
+addEventListener('cloud-ready',()=>{if(!cloud&&window.Cloud){cloud=window.Cloud;cloud.onUser(()=>{who();cache={};show()})}});
+window.cloudReady.then(c=>{if(cloud)return;cloud=c;if(c)c.onUser(()=>{who();cache={};show()});else{who();show()}});
 }
 </script>
 </body>

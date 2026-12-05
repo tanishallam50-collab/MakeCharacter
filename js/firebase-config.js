@@ -14,5 +14,5 @@ window.FIREBASE_CONFIG = {
 /* pages wait on this; cloud.js settles it with the publishing API, or null when publishing is off or can't load */
 window.cloudReady = new Promise(function (resolve) {
   window.__cloudDone = resolve;
-  setTimeout(function () { resolve(null); }, 15000);
+  setTimeout(function () { resolve(null); }, 30000);
 });
