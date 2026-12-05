@@ -4,29 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Animator</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE plain and encouraging, for someone animating for the first time; joint names from the character's own point of view
    IDEA a keyframe animation editor: free 3D view of the whole map on top, a timeline of joint tracks underneath, posing tools on the right
    PICTURE the live map with characters, joint dots and a rotate/move handle; diamonds on the timeline mark each keyframe
-   COLOUR same family as Character Studio and the storyboard editor: ink, white panel, red-orange accent for the playhead and selection
-   TYPE Outfit 700 display + Inter text
+   COLOUR plain greys, black text and buttons; one red-orange signal colour for selection, playhead and focus
+   TYPE the system font, regular and semibold only
    LAYOUT laptop: view top-left, timeline bottom-left, 360px panel right; phone: view, timeline, panel stacked */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10132a);--ink:light-dark(#151a33,#eef0ff);--soft:light-dark(#5b6283,#a9afd6);--line:light-dark(#dfe3f5,#2a3058);--chip:light-dark(#f1f3fd,#1b2046);--acc:#ff4b2b;--house:light-dark(#e9ecfb,#0a0c1d);--card:light-dark(#ffffff,#161a38);--row:light-dark(#f7f8fe,#13173a)}
+:root{color-scheme:light dark;--font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--bg:light-dark(#ffffff,#161616);--ink:light-dark(#141414,#ececec);--soft:light-dark(#5f5f5f,#a3a3a3);--line:light-dark(#d6d6d6,#333333);--chip:light-dark(#f2f2f2,#202020);--acc:#d9411e;--house:light-dark(#ebebeb,#0f0f0f);--card:light-dark(#ffffff,#1b1b1b);--row:light-dark(#f7f7f7,#1c1c1c)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);overflow:hidden}
 .app{display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto minmax(0,1fr) 280px;height:100%}
 .bar{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line)}
-.bar a{color:var(--ink);font-weight:600;text-decoration:none;font-size:14px;border-bottom:2px solid var(--acc)}
-#title{flex:1 1 200px;font:700 clamp(20px,2.2vw,28px)/1.1 Outfit,Inter,sans-serif;letter-spacing:-.02em;border:1px solid transparent;background:none;color:var(--ink);padding:4px 6px;border-radius:8px}
+.bar a{color:var(--ink);font-weight:500;text-decoration:none;font-size:14px}
+.bar a:hover{text-decoration:underline}
+#title{flex:1 1 200px;font:600 clamp(18px,1.8vw,22px)/1.2 var(--font);border:1px solid transparent;background:none;color:var(--ink);padding:4px 6px;border-radius:4px}
 #title:hover,#title:focus{border-color:var(--line);background:var(--card)}
-button{font:600 14px Inter,sans-serif;color:var(--ink);cursor:pointer}
-.b{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+button{font:600 14px var(--font);color:var(--ink);cursor:pointer}
+.b{min-height:40px;padding:0 12px;border-radius:4px;border:1px solid var(--line);background:var(--card)}
 .b:disabled{opacity:.45;cursor:default}
 .b[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.go{background:var(--acc);border-color:var(--acc);color:#fff}
+.go{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .view{position:relative;background:#000;min-height:0;overflow:hidden;touch-action:none}
 .view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #stage{position:absolute;pointer-events:none}
@@ -34,16 +33,16 @@ button{font:600 14px Inter,sans-serif;color:var(--ink);cursor:pointer}
 .vtools>*{pointer-events:auto}
 .vtools .b{min-height:36px;background:color-mix(in srgb,var(--card) 92%,transparent);font-size:13px}
 .vtools .b[aria-pressed=true]{background:var(--ink)}
-.pair{display:flex;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.pair{display:flex;border-radius:4px;overflow:hidden;border:1px solid var(--line)}
 .pair .b{border:0;border-radius:0}
 .hint{position:absolute;left:10px;bottom:10px;right:10px;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none}
-.bub{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#151a33;border-radius:16px;padding:7px 11px;max-width:44%;font:600 clamp(12px,1.3vw,16px)/1.3 Inter,sans-serif;box-shadow:0 2px 0 rgba(0,0,0,.15);white-space:pre-wrap}
-.bub b{display:block;font-size:11px;color:#5b6283}
+.bub{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#141414;border-radius:4px;padding:7px 11px;max-width:44%;font:600 clamp(12px,1.3vw,16px)/1.3 var(--font);box-shadow:0 0 0 1px rgba(0,0,0,.12);white-space:pre-wrap}
+.bub b{display:block;font-size:11px;color:#5f5f5f}
 .bub::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-8px;border:9px solid transparent;border-top-color:#fff;border-bottom:0}
-.rec{position:absolute;right:12px;top:12px;background:#e0243a;color:#fff;font-weight:700;padding:4px 10px;border-radius:8px;display:none}
+.rec{position:absolute;right:12px;top:12px;background:#e0243a;color:#fff;font-weight:700;padding:4px 10px;border-radius:4px;display:none}
 .rec.on{display:block}
 .msg{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-weight:600;text-align:center;padding:16px}
-.helpcard{position:absolute;left:50%;top:56px;transform:translateX(-50%);width:min(440px,calc(100% - 20px));background:var(--bg);border-radius:14px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.35);display:none}
+.helpcard{position:absolute;left:50%;top:56px;transform:translateX(-50%);width:min(440px,calc(100% - 20px));background:var(--bg);border-radius:4px;padding:14px 16px;box-shadow:0 2px 12px rgba(0,0,0,.25);display:none}
 .helpcard.on{display:block}
 .helpcard h2{margin:0 0 4px}
 .helpcard ol{margin:4px 0 10px;padding-left:20px}
@@ -52,7 +51,7 @@ button{font:600 14px Inter,sans-serif;color:var(--ink);cursor:pointer}
 .tl{display:grid;grid-template-rows:auto minmax(0,1fr);border-top:1px solid var(--line);min-height:0;background:var(--bg)}
 .tlbar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .tlbar .b{min-height:36px;padding:0 10px}
-#tnow{font:600 14px Inter,sans-serif;font-variant-numeric:tabular-nums;min-width:120px;text-align:center}
+#tnow{font:600 14px var(--font);font-variant-numeric:tabular-nums;min-width:120px;text-align:center}
 .tlbar .sp{flex:1}
 .tlbar small{color:var(--soft);font-size:12px}
 .tlb{overflow:auto;position:relative;overscroll-behavior:contain}
@@ -62,7 +61,7 @@ button{font:600 14px Inter,sans-serif;color:var(--ink);cursor:pointer}
 .tr.joint .tt{background:repeating-linear-gradient(90deg,transparent 0,transparent var(--sec),color-mix(in srgb,var(--line) 70%,transparent) var(--sec),transparent calc(var(--sec) + 1px))}
 .tlab{position:sticky;left:0;z-index:4;width:170px;flex:none;background:var(--bg);border-right:1px solid var(--line);display:flex;align-items:center}
 .tr.act .tlab{background:var(--row)}
-.tlab button{border:0;background:none;width:100%;height:100%;text-align:left;padding:0 8px;font:500 13px Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.tlab button{border:0;background:none;width:100%;height:100%;text-align:left;padding:0 8px;font:500 13px var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
 .tr.act .tlab button{font-weight:700}
 .tr.joint .tlab button{padding-left:22px;color:var(--soft)}
 .tlab button[aria-current=true]{color:var(--acc);font-weight:700}
@@ -87,59 +86,62 @@ button{font:600 14px Inter,sans-serif;color:var(--ink);cursor:pointer}
 .tabs button{flex:none;min-height:44px;padding:0 12px;border:0;background:none;color:var(--soft);border-bottom:3px solid transparent}
 .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
 #ed{padding:14px 18px 48px}
-h2{font:700 18px/1.2 Outfit,Inter,sans-serif;margin:18px 0 8px}
+h2{font:600 18px/1.2 var(--font);margin:18px 0 8px}
 h2:first-child{margin-top:0}
-h3{font:600 13px Inter,sans-serif;color:var(--soft);margin:14px 0 6px}
+h3{font:600 13px var(--font);color:var(--soft);margin:14px 0 6px}
 .row{margin:0 0 10px}
 .lab{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--soft);margin-bottom:2px}
 .lab b{color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
-.seg button{flex:1 1 auto;min-height:38px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--chip);font-weight:500}
+.seg button{flex:1 1 auto;min-height:38px;padding:0 10px;border-radius:4px;border:1px solid var(--line);background:var(--chip);font-weight:500}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-input[type=text]{width:100%;font:16px Inter,sans-serif;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--chip);color:var(--ink)}
-input[type=range]{width:100%;accent-color:var(--acc);height:26px;margin:0}
+input[type=text]{width:100%;font:16px var(--font);padding:9px 12px;border:1px solid var(--line);border-radius:4px;background:var(--chip);color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--ink);height:26px;margin:0}
 .note{font-size:13px;color:var(--soft);margin:6px 0 0}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .acts .b{min-height:38px}
 .bodymap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-.bodymap button{min-height:36px;border-radius:10px;border:1px solid var(--line);background:var(--chip);font:500 12.5px Inter,sans-serif;padding:0 4px}
+.bodymap button{min-height:36px;border-radius:4px;border:1px solid var(--line);background:var(--chip);font:500 12.5px var(--font);padding:0 4px}
 .bodymap button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
 .bodymap button.has::after{content:" ◆";font-size:10px}
 .bodymap i{visibility:hidden}
 .selhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.selhead img{width:40px;height:50px;border-radius:8px;background:var(--chip);flex:none}
-.selhead b{font:700 17px Outfit,Inter,sans-serif;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.selhead img{width:40px;height:50px;border-radius:4px;background:var(--chip);flex:none}
+.selhead b{font:600 17px var(--font);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .selhead small{color:var(--soft)}
-.box{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0}
+.box{border:1px solid var(--line);border-radius:4px;padding:10px 12px;margin:10px 0}
 .sets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.sets button{min-height:70px;border-radius:12px;border:2px solid var(--line);text-align:left;padding:8px 10px;display:grid;align-content:end;color:#fff;font:700 15px Outfit,Inter,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.4)}
-.sets button small{font:500 11.5px Inter,sans-serif}
-.sets button[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.sets button{border-radius:3px;border:1px solid var(--line);background:var(--bg);color:var(--ink);text-align:left;padding:0;display:grid;align-content:start;overflow:hidden;font:600 14px var(--font)}
+.sets button i{display:block;height:34px;border-bottom:1px solid var(--line)}
+.sets button b{padding:6px 10px 0;font-weight:600}
+.sets button small{padding:0 10px 8px;font:400 12px var(--font);color:var(--soft)}
+.sets button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .cast{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}
-.cast li{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:6px 8px}
-.cast img{width:40px;height:50px;border-radius:8px;background:var(--chip);flex:none}
+.cast li{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+.cast img{width:40px;height:50px;border-radius:4px;background:var(--chip);flex:none}
 .cast b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .klist{list-style:none;padding:0;margin:0;display:grid;gap:6px}
-.klist li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:4px 6px 4px 10px}
+.klist li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:4px;padding:4px 6px 4px 10px}
 .klist li.on{border-color:var(--acc)}
 .klist span{flex:1;font-variant-numeric:tabular-nums}
 .klist .b{min-height:34px;padding:0 10px}
-kbd{font:600 12px Inter,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:0 5px;background:var(--chip)}
+kbd{font:600 12px var(--font);border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;padding:0 5px;background:var(--chip)}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13px}
-.modal{position:fixed;inset:0;background:rgba(10,12,30,.6);display:none;place-items:center;z-index:9;padding:16px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;place-items:center;z-index:9;padding:16px}
 .modal.on{display:grid}
-.sheet{background:var(--bg);border-radius:16px;width:min(640px,100%);max-height:min(86svh,760px);overflow-y:auto;padding:18px 20px}
+.sheet{background:var(--bg);border-radius:4px;width:min(640px,100%);max-height:min(86svh,760px);overflow-y:auto;padding:18px 20px}
 .sheet header{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.sheet h2{margin:0}
+.sheet header h2{margin:0}
+.sheet h2{font-size:15px;margin:18px 0 8px}
 .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
-.pick button{border:1px solid var(--line);background:var(--chip);border-radius:12px;padding:8px;display:grid;justify-items:center;gap:4px;font-weight:600;min-height:44px}
-.pick img{width:80px;height:100px;border-radius:8px}
+.pick button{border:1px solid var(--line);background:var(--chip);border-radius:4px;padding:8px;display:grid;justify-items:center;gap:4px;font-weight:600;min-height:44px}
+.pick img{width:80px;height:100px;border-radius:4px}
 .pick span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pick small{color:var(--soft);font-weight:500;font-size:12px}
-.file{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer;position:relative}
+.file{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:4px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer;position:relative}
 .file input{position:absolute;opacity:0;width:1px;height:1px}
 .file:focus-within,button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10;max-width:90vw}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:4px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10;max-width:90vw}
 .toast.on{opacity:1}
 @media(max-width:820px){
 body{overflow:auto}
@@ -156,8 +158,10 @@ body{overflow:auto}
 <div class="app">
   <div class="bar">
     <a href="index.html">Character Studio</a>
-    <a href="cutscene.html">Storyboard editor</a>
+    <a href="cutscene.html">Storyboard</a>
+    <a href="community.html">Community</a>
     <input id="title" aria-label="Animation title" maxlength="60">
+    <button class="b" id="pub">Publish</button>
     <button class="b" id="undo" disabled>Undo</button>
     <button class="b" id="redo" disabled>Redo</button>
   </div>
@@ -214,6 +218,9 @@ body{overflow:auto}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/TransformControls.js"></script>
 <script src="js/character.js"></script>
 <script src="js/sets.js"></script>
+<script src="js/firebase-config.js"></script>
+<script type="module" src="js/cloud.js"></script>
+<script src="js/share-ui.js"></script>
 <script>
 {
 const K=window.CharacterKit,S=window.SceneSets;
@@ -326,7 +333,7 @@ const sun=new T.DirectionalLight(0xffffff,1.2);sun.position.set(4,8,5);sun.castS
 Object.assign(sun.shadow.camera,{left:-10,right:10,top:8,bottom:-4,near:.5,far:30});sun.shadow.bias=-.0004;scene.add(sun);
 const fill=new T.DirectionalLight(0xaab8ff,.5);fill.position.set(-5,3,-4);scene.add(fill);
 const orbit=new T.OrbitControls(edCam,ren.domElement);orbit.target.set(0,1,0);orbit.enableDamping=true;orbit.maxDistance=70;orbit.minDistance=.6;orbit.maxPolarAngle=Math.PI*.495;orbit.update();
-const grid=new T.GridHelper(40,40,0x8890c0,0x8890c0);grid.material.transparent=true;grid.material.opacity=.28;grid.position.y=.012;grid.material.depthWrite=false;scene.add(grid);
+const grid=new T.GridHelper(40,40,0x888888,0x888888);grid.material.transparent=true;grid.material.opacity=.28;grid.position.y=.012;grid.material.depthWrite=false;scene.add(grid);
 /* a small model of the movie camera so you can see where it is in Free view */
 const helperCam=new T.PerspectiveCamera(38,16/9,.2,1.6),camHelper=new T.CameraHelper(helperCam);scene.add(camHelper);
 const camBody=new T.Mesh(new T.BoxGeometry(.28,.2,.34),new T.MeshBasicMaterial({color:0x4a6cff}));scene.add(camBody);
@@ -443,9 +450,9 @@ function speech(t){
 function drawBubbles(g,Wc,Hc){
   const wrapT=(txt,max)=>{const out=[];let line='';for(const w of txt.split(' ')){const tryL=line?line+' '+w:w;if(g.measureText(tryL).width>max&&line){out.push(line);line=w}else line=tryL}out.push(line);return out};
   const rr=(x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()};
-  for(const b of bubbles){g.font='600 26px Inter, sans-serif';const lines=wrapT(b.text,Wc*.36),w=Math.max(...lines.map(x=>g.measureText(x).width),g.measureText(b.name).width)+28,h=lines.length*32+48;
+  for(const b of bubbles){g.font='600 26px system-ui, sans-serif';const lines=wrapT(b.text,Wc*.36),w=Math.max(...lines.map(x=>g.measureText(x).width),g.measureText(b.name).width)+28,h=lines.length*32+48;
     const x=Math.min(Wc-w-10,Math.max(10,b.x*Wc-w/2)),y=b.y*Hc-h-10;g.fillStyle='#fff';rr(x,y,w,h,18);g.fill();g.beginPath();g.moveTo(b.x*Wc-10,y+h);g.lineTo(b.x*Wc+10,y+h);g.lineTo(b.x*Wc,y+h+12);g.fill();
-    g.fillStyle='#5b6283';g.font='600 18px Inter, sans-serif';g.fillText(b.name,x+14,y+26);g.fillStyle='#151a33';g.font='600 26px Inter, sans-serif';lines.forEach((ln,j)=>g.fillText(ln,x+14,y+56+j*32))}
+    g.fillStyle='#5f5f5f';g.font='600 18px system-ui, sans-serif';g.fillText(b.name,x+14,y+26);g.fillStyle='#141414';g.font='600 26px system-ui, sans-serif';lines.forEach((ln,j)=>g.fillText(ln,x+14,y+56+j*32))}
 }
 
 /* ---------- timeline ---------- */
@@ -460,7 +467,7 @@ function renderTL(){
   let ticks='';const every=pps<50?2:1;
   for(let s=0;s<=P.len+1e-6;s+=.5){const big=Math.abs(s-Math.round(s))<1e-6;ticks+=`<i class="tick${big?' big':''}" style="left:${X(s)}px">${big&&Math.round(s)%every===0?`<span>${Math.round(s)} s</span>`:''}</i>`}
   let h=`<div class="tr ruler"><div class="tlab">Time</div><div class="tt" data-scrub>${ticks}</div></div>`;
-  h+=`<div class="tr" data-a="cam" data-j="cam"><div class="tlab"><button data-cam>🎥 Movie camera</button></div><div class="tt" data-scrub>${P.cam.map(k=>keyEl('cam','cam',k,' cam')).join('')}</div></div>`;
+  h+=`<div class="tr" data-a="cam" data-j="cam"><div class="tlab"><button data-cam>Movie camera</button></div><div class="tt" data-scrub>${P.cam.map(k=>keyEl('cam','cam',k,' cam')).join('')}</div></div>`;
   for(const c of P.cast){const open=sel.a===c.id;
     h+=`<div class="tr act"><div class="tlab"><button data-actor="${c.id}" aria-expanded="${open}" aria-current="${open&&sel.j==='root'}">${open?'▾':'▸'} ${esc(c.character.name||'Unnamed')}</button></div><div class="tt" data-scrub>${actorKeyTimes(c.id).map(t=>`<i class="key sum${[...selKeys].some(k=>k.t===t&&ownerOf(k)===c.id)?' on':''}" data-sum="${c.id}" data-t="${t}" style="left:${X(t)}px" title="${t.toFixed(2)} s"></i>`).join('')}</div></div>`;
     if(open)for(const j of ROWS){const list=(P.tracks[c.id]||{})[j]||[];const isSel=j===sel.j||(sel.j==='root'&&(j==='pos'||j==='rot'));
@@ -657,7 +664,7 @@ function poseHTML(){
   <div class="acts"><button class="b" data-act="say">Say it</button><button class="b" data-act="hush">Stop talking here</button></div>`;
 }
 function sceneHTML(){
-  return`<h2>Map</h2><div class="sets" data-k="set">${Object.entries(S.SETS).map(([nm,x])=>`<button data-v="${esc(nm)}" aria-pressed="${nm===P.set}" style="background:linear-gradient(160deg,${x.c[0]},${x.c[1]})">${esc(nm)}<small>${esc(x.d)}</small></button>`).join('')}</div>
+  return`<h2>Map</h2><div class="sets" data-k="set">${Object.entries(S.SETS).map(([nm,x])=>`<button data-v="${esc(nm)}" aria-pressed="${nm===P.set}" ><i style="background:linear-gradient(${x.c[0]} 0 58%,${x.c[1]} 58%)"></i><b>${esc(nm)}</b><small>${esc(x.d)}</small></button>`).join('')}</div>
   <h2>Characters</h2><ul class="cast">${P.cast.map((c,i)=>`<li><img alt="" data-i="${i}"><b>${esc(c.character.name||'Unnamed')}</b><button class="b" data-act="pick" data-id="${c.id}">Animate</button><button class="b" data-act="rmCast" data-id="${c.id}" aria-label="Remove ${esc(c.character.name)}">Remove</button></li>`).join('')}</ul>
   <div class="acts"><button class="b go" data-act="addCast">+ Add a character</button></div>
   <h2>Length</h2><div class="row"><div class="lab"><span>Animation length</span><b id="lenV">${P.len} s</b></div><input type="range" id="lenR" min="2" max="60" step="1" value="${Math.round(P.len)}" aria-label="Animation length in seconds"></div>
@@ -666,7 +673,7 @@ function sceneHTML(){
 function cameraHTML(){
   return`<h2>Movie camera</h2><p class="note">The movie camera is what your video shows. In Free view it's the blue box with lines.</p>
   <ol class="note"><li>In <b>Free view</b>, look at the scene the way the shot should look.</li><li>Put the red line where the shot starts.</li><li>Press <b>Camera keyframe from this view</b>.</li></ol>
-  <div class="acts"><button class="b go" data-act="camKey">🎥 Camera keyframe from this view</button><button class="b" data-act="camView" aria-pressed="${camView}">Look through the camera</button></div>
+  <div class="acts"><button class="b go" data-act="camKey">Camera keyframe from this view</button><button class="b" data-act="camView" aria-pressed="${camView}">Look through the camera</button></div>
   <h3>Camera keyframes</h3>${P.cam.length?`<ul class="klist">${P.cam.map((k,i)=>`<li class="${selKeys.has(k)?'on':''}"><span>${k.t.toFixed(2)} s · ${esc(k.e)}</span><button class="b" data-act="camGo" data-i="${i}">Look</button><button class="b" data-act="camSel" data-i="${i}">Select</button><button class="b" data-act="camDel" data-i="${i}" aria-label="Delete camera keyframe at ${k.t.toFixed(2)} seconds">Delete</button></li>`).join('')}</ul>`:'<p class="note">None yet, so the camera shows a wide view of the middle of the map.</p>'}
   ${easeBox()}<p class="note">Tip: choose <b>Hold</b> on a camera keyframe and it jumps straight to the next one, like a cut in a film.</p>`;
 }
@@ -697,7 +704,7 @@ ed.addEventListener('change',e=>{
   if(e.target.closest('[data-ax]')){commit();renderPanel()}
   if(e.target.id==='lenR'){const L=+e.target.value;let cut=0;const keep=list=>list.filter(k=>k.t<=L+1e-6||(cut++,false));for(const g of Object.values(P.tracks))for(const j of ROWS)if(g[j])g[j]=keep(g[j]);P.cam=keep(P.cam);
     P.len=L;setTime(Math.min(cur,L));selKeys.clear();tlDirty=true;commit();if(cut)toast(`Removed ${cut} keyframe${cut>1?'s':''} after the new end`)}
-  if(e.target.id==='openFile'&&e.target.files[0])e.target.files[0].text().then(x=>{try{P=cleanProject(JSON.parse(x));after();toast('Animation opened')}catch(err){toast(`Can't open that file: ${err.message.startsWith('This')?err.message:'it is not an animation file.'}`)}});
+  if(e.target.id==='openFile'&&e.target.files[0])e.target.files[0].text().then(x=>{try{P=cleanProject(JSON.parse(x));ShareUI.detach();after();toast('Animation opened')}catch(err){toast(`Can't open that file: ${err.message.startsWith('This')?err.message:'it is not an animation file.'}`)}});
 });
 ed.addEventListener('keydown',e=>{if(e.target.id==='sayText'&&e.key==='Enter'){e.preventDefault();ed.querySelector('[data-act="say"]').click()}});
 ed.addEventListener('click',e=>{
@@ -732,8 +739,8 @@ ed.addEventListener('click',e=>{
   if(a==='camDel'){selKeys.clear();selKeys.add(P.cam[+b.dataset.i]);deleteKeys()}
   if(a==='record')record();
   if(a==='saveFile')saveFile(`${slug()}.animation.json`,new Blob([JSON.stringify(P,null,1)],{type:'application/json'}));
-  if(a==='example'){P=example();after();toast('Example loaded. Undo brings your work back.')}
-  if(a==='blank'){P={v:1,title:'My animation',set:'Studio',len:8,cast:[],tracks:{},cam:[]};after();toast('New animation. Undo brings your work back.')}
+  if(a==='example'){ShareUI.detach();P=example();after();toast('Example loaded. Undo brings your work back.')}
+  if(a==='blank'){ShareUI.detach();P={v:1,title:'My animation',set:'Studio',len:8,cast:[],tracks:{},cam:[]};after();toast('New animation. Undo brings your work back.')}
 });
 function after(){sel={a:null,j:null};selKeys.clear();setTime(0);refresh(true);commit()}
 function refresh(full){if(full){applySet();syncActors()}$('title').value=P.title;tlDirty=true;renderTabs();renderPanel()}
@@ -797,24 +804,28 @@ function record(){
 }
 
 /* ---------- character picker ---------- */
-let gallery=null;
+let gallery=null,published=null;
+const safeThumb=t=>/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(t||'')?t:'';
 function sources(){
   const out=[];
   K.PRESETS.forEach(p=>out.push({group:'Samples',c:p.s}));
   const curSt=read('charStudio2');if(curSt&&K.validate(curSt).ok)out.push({group:'Your characters',c:K.validate(curSt).character,note:'Open in the Studio now'});
   (read('charStudioSaves')||[]).forEach(s=>{const v=K.validate(s);if(v.ok)out.push({group:'Your characters',c:v.character,note:'Saved'})});
+  (published||[]).forEach(w=>out.push({group:'Published',work:w,c:{name:w.title},note:'by '+w.ownerName}));
   (gallery||[]).forEach(g=>out.push({group:'Community gallery',c:g.character,note:'by '+g.by}));
   return out;
 }
 function openPicker(){
   if(P.cast.length>=6)return toast('An animation can have up to 6 characters');
-  const list=sources(),groups=['Your characters','Samples','Community gallery'];
+  const list=sources(),groups=['Your characters','Samples','Published','Community gallery'];
   $('pickSheet').innerHTML=`<header><h2>Add a character</h2><button class="b" data-close>Close</button></header>
   ${groups.map(gname=>{const items=list.map((x,i)=>({...x,i})).filter(x=>x.group===gname);
-    return`<h2>${gname}</h2>${items.length?`<div class="pick">${items.map(x=>`<button data-pick="${x.i}"><img alt="" data-i="${x.i}"><span>${esc(x.c.name||'Unnamed')}</span>${x.note?`<small>${esc(x.note)}</small>`:''}</button>`).join('')}</div>`:
-      `<p class="note">${gname==='Your characters'?'Make one in <a href="index.html">Character Studio</a> and save it on its Saved tab.':gallery===null?'Loading…':'Nothing shared yet.'}</p>`}`}).join('')}
+    if(gname==='Community gallery'&&gallery&&!items.length)return'';
+    return`<h2>${gname}</h2>${items.length?`<div class="pick">${items.map(x=>`<button data-pick="${x.i}">${x.work?`<img alt="" src="${safeThumb(x.work.thumb)}">`:`<img alt="" data-i="${x.i}">`}<span>${esc(x.c.name||'Unnamed')}</span>${x.note?`<small>${esc(x.note)}</small>`:''}</button>`).join('')}</div>`:
+      `<p class="note">${gname==='Your characters'?'Make one in <a href="index.html">Character Studio</a> and save it on its Saved tab.':gname==='Published'?(published===null?'Loading…':'No published characters that allow remixing yet.'):gallery===null?'Loading…':'Nothing shared yet.'}</p>`}`}).join('')}
   <h2>From a file</h2><label class="file">Open a character file<input type="file" id="pickFile" accept=".json,application/json"></label><p class="note">Only character files made in Character Studio work here.</p>`;
   $('pickBox').classList.add('on');paintThumbs($('pickSheet'),list.map(x=>x.c));$('pickSheet').querySelector('[data-close]').focus();
+  if(published===null)(window.cloudReady||Promise.resolve(null)).then(c=>c?c.listPublic('character',40):[]).catch(()=>[]).then(l=>{published=l.filter(w=>w.access==='remix'||w.access==='edit');if($('pickBox').classList.contains('on'))openPicker()});
   if(gallery===null)fetch('characters/gallery.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{characters:[]}).catch(()=>({characters:[]})).then(j=>{
     gallery=(Array.isArray(j.characters)?j.characters:[]).map(g=>({by:String(g&&g.by||'someone'),v:K.validate(g&&g.character,{share:true})})).filter(g=>g.v.ok).map(g=>({by:g.by,character:g.v.character})).reverse();
     if($('pickBox').classList.contains('on'))openPicker()});
@@ -826,7 +837,9 @@ function addCast(c){
   $('pickBox').classList.remove('on');syncActors();select(id,'root');commit();toast(`${c.name||'Character'} joined. Click a body part to pose them.`);
 }
 $('pickBox').addEventListener('click',e=>{if(e.target===$('pickBox')||e.target.closest('[data-close]'))return $('pickBox').classList.remove('on');
-  const b=e.target.closest('[data-pick]');if(b)addCast(sources()[+b.dataset.pick].c)});
+  const b=e.target.closest('[data-pick]');if(!b)return;const src=sources()[+b.dataset.pick];
+  if(!src.work)return addCast(src.c);
+  window.Cloud.open(src.work.id).then(w=>{const v=K.validate(w.data,{share:true});if(!v.ok)return toast('That character could not be used');addCast(v.character)}).catch(()=>toast('Could not load that character. Try again.'))});
 $('pickBox').addEventListener('change',e=>{if(e.target.id!=='pickFile'||!e.target.files[0])return;e.target.files[0].text().then(x=>{let v={ok:false,errors:['This is not a character file.']};try{v=K.validate(JSON.parse(x))}catch(err){}
   if(!v.ok)return toast(`Can't use that file: ${v.errors[0]}`);addCast(v.character)})});
 
@@ -857,6 +870,11 @@ let start=null;try{const saved=read('animatorProject');if(saved)start=cleanProje
 P=start||example();prevJSON=JSON.stringify(P);
 refresh(true);fit();setTime(0);
 if(!read('animatorHelpDone'))$('helpCard').classList.add('on');
+ShareUI.init({type:'animation',noun:'animation',button:$('pub'),getTitle:()=>P.title,
+  getData:()=>({...P,cast:P.cast.map(c=>({...c,character:K.validate(c.character,{share:true}).character||{...c.character,topImg:''}}))}),
+  getThumb:()=>{const was=camView;camView=true;placeShotCam(cur);applyActors(cur,0);draw();const c=document.createElement('canvas'),dpr=ren.getPixelRatio();c.width=box.w*dpr;c.height=box.h*dpr;
+    c.getContext('2d').drawImage(ren.domElement,box.x*dpr,box.y*dpr,box.w*dpr,box.h*dpr,0,0,c.width,c.height);camView=was;draw();return ShareUI.thumb(c,320,180)},
+  load:d=>{let o=null;try{o=cleanProject(d)}catch(e){}if(!o)return false;P=o;after();return true}});
 }
 }
 </script>

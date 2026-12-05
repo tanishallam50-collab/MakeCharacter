@@ -1,0 +1,80 @@
+rules_version = '2';
+
+// Published characters, storyboard movies and animations.
+// works/{id}               listing: type, title, creator, sharing setting, thumbnail, times
+// works/{id}/content/main  the character or project itself, as a JSON string
+//
+// Sharing settings:
+//   private  only the creator can see it
+//   view     anyone can see it
+//   remix    anyone can see it; others save their own copy (a new work)
+//   edit     anyone can see it; anyone signed in can save changes over it
+//
+// The site checks every character and project again when it opens one,
+// so these rules only have to guard who may read and write, and keep sizes sane.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isPublic(w) { return w.access in ['view', 'remix', 'edit']; }
+    function canRead(w) { return isPublic(w) || (signedIn() && w.owner == request.auth.uid); }
+
+    function listing(d) {
+      return d.keys().hasOnly(['type', 'title', 'owner', 'ownerName', 'access', 'thumb', 'remixOf',
+                               'createdAt', 'updatedAt', 'updatedBy', 'updatedByName'])
+        && d.keys().hasAll(['type', 'title', 'owner', 'ownerName', 'access', 'thumb', 'remixOf',
+                            'createdAt', 'updatedAt', 'updatedBy', 'updatedByName'])
+        && d.type in ['character', 'movie', 'animation']
+        && d.access in ['private', 'view', 'remix', 'edit']
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 60
+        && d.ownerName is string && d.ownerName.size() > 0 && d.ownerName.size() <= 40
+        && d.updatedByName is string && d.updatedByName.size() > 0 && d.updatedByName.size() <= 40
+        && d.thumb is string && d.thumb.size() <= 60000
+        && (d.thumb == '' || d.thumb.matches('data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+'))
+        && d.remixOf is string && d.remixOf.size() <= 40
+        && d.updatedAt == request.time
+        && d.updatedBy == request.auth.uid;
+    }
+
+    match /works/{id} {
+      allow get: if canRead(resource.data);
+      // lists must ask only for public works, or only for your own
+      allow list: if isPublic(resource.data) || (signedIn() && resource.data.owner == request.auth.uid);
+
+      allow create: if signedIn()
+        && listing(request.resource.data)
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if signedIn()
+        && listing(request.resource.data)
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.ownerName == resource.data.ownerName
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.type == resource.data.type
+        && request.resource.data.remixOf == resource.data.remixOf
+        && (resource.data.owner == request.auth.uid
+            || (resource.data.access == 'edit'
+                && request.resource.data.access == 'edit'
+                && request.resource.data.diff(resource.data).affectedKeys()
+                     .hasOnly(['title', 'thumb', 'updatedAt', 'updatedBy', 'updatedByName'])));
+
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+
+      match /content/{part} {
+        allow read: if canRead(get(/databases/$(database)/documents/works/$(id)).data);
+        // content changes only together with a permitted listing change in the same batch
+        allow create, update: if signedIn()
+          && part == 'main'
+          && request.resource.data.keys().hasOnly(['data'])
+          && request.resource.data.data is string
+          && request.resource.data.data.size() <= 300000
+          && existsAfter(/databases/$(database)/documents/works/$(id))
+          && getAfter(/databases/$(database)/documents/works/$(id)).data.updatedAt == request.time
+          && getAfter(/databases/$(database)/documents/works/$(id)).data.updatedBy == request.auth.uid;
+        allow delete: if signedIn()
+          && get(/databases/$(database)/documents/works/$(id)).data.owner == request.auth.uid;
+      }
+    }
+  }
+}

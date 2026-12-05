@@ -4,92 +4,91 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Character Studio</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE everyday, playful but precise: a maker's tool
    IDEA a sculptor's turntable in a lit studio, with a fitting-room card of choices beside it
    PICTURE the live 3D figure on a plinth, orbitable, filling most of the screen
-   COLOUR periwinkle studio wall, white or ink panel, signal red-orange accent
-   TYPE Outfit 700 display + Inter text
+   COLOUR plain greys, black text and buttons; one red-orange signal colour for selection, playhead and focus
+   TYPE the system font, regular and semibold only
    LAYOUT laptop: stage left, 390px tabbed panel right; phone: sticky stage on top, panel below */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10132a);--ink:light-dark(#151a33,#eef0ff);--soft:light-dark(#5b6283,#a9afd6);--line:light-dark(#dfe3f5,#2a3058);--wallA:light-dark(#c9d2ff,#2b3470);--wallB:light-dark(#8e9ef7,#141a3e);--acc:#ff4b2b;--chip:light-dark(#f1f3fd,#1b2046);--tag:light-dark(#151a33,#ffffff);--tag2:light-dark(#2c3460,#cdd3ff)}
+:root{color-scheme:light dark;--font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--bg:light-dark(#ffffff,#161616);--ink:light-dark(#141414,#ececec);--soft:light-dark(#5f5f5f,#a3a3a3);--line:light-dark(#d6d6d6,#333333);--wallA:light-dark(#e2e2e2,#2a2a2a);--wallB:light-dark(#e2e2e2,#2a2a2a);--acc:#d9411e;--chip:light-dark(#f2f2f2,#202020);--tag:light-dark(#141414,#f2f2f2);--tag2:light-dark(#4a4a4a,#c4c4c4)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);overflow:hidden}
 .app{display:grid;grid-template-columns:minmax(0,1fr) 390px;height:100%}
-.stage{position:relative;background:radial-gradient(ellipse 60% 70% at 50% 38%,var(--wallA),var(--wallB));overflow:hidden;touch-action:none}
+.stage{position:relative;background:var(--wallA);overflow:hidden;touch-action:none}
 .stage.dark{--tag:#fff;--tag2:#d6dbff}
-.stage.lite{--tag:#151a33;--tag2:#2c3460}
+.stage.lite{--tag:#141414;--tag2:#2c3460}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
 .stage canvas:active{cursor:grabbing}
 .tag{position:absolute;left:clamp(16px,3vw,32px);top:clamp(16px,3vw,28px);right:16px;pointer-events:none}
-.tag h1{font:700 clamp(30px,4.4vw,52px)/1.05 Outfit,Inter,sans-serif;letter-spacing:-.02em;margin:0;color:var(--tag);text-wrap:balance}
+.tag h1{font:600 clamp(24px,3vw,36px)/1.15 var(--font);margin:0;color:var(--tag);text-wrap:balance}
 .tag p{margin:6px 0 0;color:var(--tag2);font-size:15px}
 .hud{position:absolute;right:16px;bottom:16px;left:16px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;pointer-events:none}
-.hud button,.tools button{font:600 14px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid transparent;cursor:pointer;background:color-mix(in srgb,var(--bg) 88%,transparent);color:var(--ink);pointer-events:auto}
+.hud button,.tools button{font:600 14px var(--font);min-height:44px;padding:0 16px;border-radius:4px;border:1px solid var(--line);cursor:pointer;background:var(--bg);color:var(--ink);pointer-events:auto}
 .hud button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--tag);font-weight:600;pointer-events:none;padding:16px;text-align:center}
 .panel{border-left:1px solid var(--line);overflow-y:auto;background:var(--bg);display:flex;flex-direction:column}
 .top{padding:16px 20px 0;position:sticky;top:0;background:var(--bg);z-index:1}
 .tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.tools button{background:var(--chip);padding:0 6px;border-radius:12px;font-size:13px}
-.tools button.go{background:var(--acc);color:#fff}
+.tools button{background:var(--chip);padding:0 6px;border-radius:4px;font-size:13px}
+.tools button.go{background:var(--ink);color:var(--bg)}
 .tools button:disabled{opacity:.4;cursor:default}
 .tabs{display:flex;gap:2px;overflow-x:auto;margin:12px -20px 0;padding:0 14px;border-bottom:1px solid var(--line);scrollbar-width:none}
-.tabs button{flex:none;min-height:44px;padding:0 10px;border:0;background:none;color:var(--soft);font:600 14px Inter,sans-serif;cursor:pointer;border-bottom:3px solid transparent}
+.tabs button{flex:none;min-height:44px;padding:0 10px;border:0;background:none;color:var(--soft);font:600 14px var(--font);cursor:pointer;border-bottom:3px solid transparent}
 .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
 #ctl{padding:16px 20px 40px}
-h2{font:700 17px/1.2 Outfit,Inter,sans-serif;margin:18px 0 12px}
+h2{font:600 17px/1.2 var(--font);margin:18px 0 12px}
 h2:first-child{margin-top:0}
 .row{margin:0 0 16px}
 .lab{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--soft);margin-bottom:6px}
 .lab b{color:var(--ink);font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-input[type=text],textarea{width:100%;font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--chip);color:var(--ink)}
+input[type=text],textarea{width:100%;font:16px var(--font);padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:var(--chip);color:var(--ink)}
 textarea{min-height:90px;font:13px ui-monospace,monospace;resize:vertical}
-input[type=range]{width:100%;height:28px;accent-color:var(--acc);margin:0}
+input[type=range]{width:100%;height:28px;accent-color:var(--ink);margin:0}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
-.seg button{flex:1 1 auto;min-height:40px;padding:0 11px;border-radius:10px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:500 14px Inter,sans-serif;cursor:pointer}
+.seg button{flex:1 1 auto;min-height:40px;padding:0 11px;border-radius:4px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:500 14px var(--font);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.multi button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.multi button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .sw{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .sw button{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
 .sw button[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
-.sw input[type=color]{width:52px;height:36px;border:1px solid var(--line);border-radius:10px;background:var(--chip);padding:2px;cursor:pointer}
+.sw input[type=color]{width:52px;height:36px;border:1px solid var(--line);border-radius:4px;background:var(--chip);padding:2px;cursor:pointer}
 .file{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.file label,.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:600 14px Inter,sans-serif;cursor:pointer}
+.file label,.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:4px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:600 14px var(--font);cursor:pointer}
 .file input{position:absolute;opacity:0;width:1px;height:1px}
 .file label:focus-within{outline:3px solid var(--acc);outline-offset:2px}
-.thumb{width:44px;height:44px;border-radius:8px;object-fit:cover;border:1px solid var(--line)}
+.thumb{width:44px;height:44px;border-radius:4px;object-fit:cover;border:1px solid var(--line)}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.presets button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:500 14px Inter,sans-serif;cursor:pointer}
+.presets button{min-height:44px;border-radius:4px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:500 14px var(--font);cursor:pointer}
 .gal{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.gal li{display:flex;gap:10px;align-items:center;padding:6px;border:1px solid var(--line);border-radius:12px}
-.gal img{width:48px;height:60px;border-radius:8px;background:radial-gradient(var(--wallA),var(--wallB));flex:none}
+.gal li{display:flex;gap:10px;align-items:center;padding:6px;border:1px solid var(--line);border-radius:4px}
+.gal img{width:48px;height:60px;border-radius:4px;background:var(--wallA);flex:none}
 .gal span{flex:1;display:grid;min-width:0}.gal b,.gal small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gal small{color:var(--soft);font-size:13px}
-a.btn{text-decoration:none}.btn.go{background:var(--acc);color:#fff;border-color:var(--acc)}
+a.btn{text-decoration:none}.btn.go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .nav{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px;font-size:14px}
-.nav a{color:var(--ink);font-weight:600;text-decoration:none;border-bottom:2px solid var(--acc)}
+.nav a{color:var(--ink);font-weight:500;text-decoration:none}
+.nav a:hover{text-decoration:underline}
 .saves{list-style:none;margin:0 0 8px;padding:0}
 .saves li{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .saves span{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .saves button{min-height:40px}
 .note{font-size:13px;color:var(--soft);margin:6px 0 0}
-.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:4px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.on{opacity:1}
-.shot{position:fixed;inset:0;background:rgba(10,12,30,.8);display:none;place-items:center;z-index:8;padding:20px}
+.shot{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;place-items:center;z-index:8;padding:20px}
 .shot.on{display:grid}
-.shot div{background:var(--bg);border-radius:16px;padding:16px;max-width:min(560px,100%);text-align:center}
+.shot div{background:var(--bg);border-radius:4px;padding:16px;max-width:min(560px,100%);text-align:center}
 .dlc{text-align:left!important;display:grid;gap:8px;width:min(440px,100%)}
 .dlc h2{margin:0 0 4px}
-.opt{display:grid;gap:2px;text-align:left;padding:12px 14px;min-height:56px;border-radius:12px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:15px Inter,sans-serif;cursor:pointer}
+.opt{display:grid;gap:2px;text-align:left;padding:12px 14px;min-height:56px;border-radius:4px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:15px var(--font);cursor:pointer}
 .opt span{font-size:13px;color:var(--soft)}
 .opt:hover{border-color:var(--acc)}
 .opt[disabled]{opacity:.5;cursor:progress}
 .dlc .btn{justify-self:end}
-.shot img{max-width:100%;max-height:65vh;border-radius:10px;display:block;margin:0 auto 10px}
+.shot img{max-width:100%;max-height:65vh;border-radius:4px;display:block;margin:0 auto 10px}
 @media(max-width:760px){
 body{overflow:auto}
 .app{display:block;height:auto}
@@ -114,11 +113,12 @@ body{overflow:auto}
       <button id="front">Face front</button>
       <button id="snap">Snapshot</button>
       <button id="dl">Download</button>
+      <button id="pub">Publish</button>
     </div>
   </div>
   <aside class="panel" aria-label="Character options">
     <div class="top">
-      <div class="nav"><span>Character Studio</span><span style="display:flex;gap:14px"><a href="cutscene.html">Make a cutscene</a><a href="animator.html">Animate</a></span></div>
+      <div class="nav"><b style="font-weight:600">Studio</b><span style="display:flex;gap:14px;flex-wrap:wrap"><a href="animator.html">Animator</a><a href="cutscene.html">Storyboard</a><a href="community.html">Community</a></span></div>
       <div class="tools">
         <button id="rand" class="go">Random</button>
         <button id="undo" disabled>Undo</button>
@@ -142,6 +142,9 @@ body{overflow:auto}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/exporters/GLTFExporter.js"></script>
 <script src="js/character.js"></script>
+<script src="js/firebase-config.js"></script>
+<script type="module" src="js/cloud.js"></script>
+<script src="js/share-ui.js"></script>
 <script>
 {
 /* ---------- data ---------- */
@@ -185,17 +188,10 @@ function ctl(c){
   return'';
 }
 let gallery=null,galErr=false;const thumbs={};
-function shareHTML(){
-  const v=CharacterKit.validate(st,{share:true});
-  if(!v.ok)return`<p class="note">This character can't be shared yet: ${esc(v.errors[0])}</p>`;
-  return`<p class="note">Adds <b>${esc(v.character.name)}</b> to the community gallery so anyone can use them in their cutscenes. You need a free GitHub account. GitHub opens with your character filled in; press <b>Create</b>. A robot checks it was made in Character Studio and adds it within a few minutes.${st.topImg?' Your own uploaded shirt picture is not shared; that shirt is shared plain.':''}</p>
-  <a class="btn go" href="${esc(CharacterKit.shareURL(v.character))}" target="_blank" rel="noopener">Share ${esc(v.character.name)} on GitHub</a>`;
-}
 function galleryHTML(){
-  if(galErr)return`<p class="note">The gallery could not load. It works on the published website.</p>`;
-  if(!gallery)return`<p class="note">Loading the gallery…</p>`;
-  if(!gallery.length)return`<p class="note">No shared characters yet. Be the first.</p>`;
-  return`<ul class="gal">${gallery.map((g,i)=>`<li><img alt="" data-th="${i}" ${thumbs[g.id]?`src="${thumbs[g.id]}"`:''}><span><b>${esc(g.character.name)}</b><small>by ${esc(g.by||'someone')}</small></span><button class="btn" data-gal="${i}">Load</button></li>`).join('')}</ul>`;
+  if(galErr||!gallery)return'';
+  if(!gallery.length)return'';
+  return`<h2>Shared through GitHub</h2><ul class="gal">${gallery.map((g,i)=>`<li><img alt="" data-th="${i}" ${thumbs[g.id]?`src="${thumbs[g.id]}"`:''}><span><b>${esc(g.character.name)}</b><small>by ${esc(g.by||'someone')}</small></span><button class="btn" data-gal="${i}">Load</button></li>`).join('')}</ul>`;
 }
 function loadGallery(){
   fetch('characters/gallery.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
@@ -214,8 +210,9 @@ function savesHTML(){
   return`<h2>Start from a sample</h2><div class="presets">${PRESETS.map((p,i)=>`<button type="button" data-p="${i}">${p.label}</button>`).join('')}</div>
   <h2>My characters</h2><button type="button" class="btn" id="saveNow">Save current character</button>
   ${list.length?`<ul class="saves">${list.map((s,i)=>`<li><span>${esc(s.name||'Unnamed')}</span><button class="btn" data-load="${i}">Load</button><button class="btn" data-del="${i}" aria-label="Delete ${esc(s.name)}">Delete</button></li>`).join('')}</ul>`:`<p class="note">Nothing saved yet. Saved characters stay in this browser.</p>`}
-  <h2>Share with everyone</h2>${shareHTML()}
-  <h2>Community gallery</h2><div id="gal">${galleryHTML()}</div>
+  <h2>Publish</h2><p class="note">Put this character on the website. You choose whether it's private, or whether others can view, remix or edit it.</p>
+  <div class="file"><button type="button" class="btn" id="pubNow">Publish…</button><a class="btn" href="community.html">Community page</a></div>
+  <div id="gal">${galleryHTML()}</div>
   <h2>Share as text</h2><p class="note">Copy puts the character sheet on your clipboard. Paste one here to load it.</p>
   <textarea id="imp" aria-label="Character sheet text" placeholder='{"name":"…"}'></textarea>
   <div class="file" style="margin-top:8px"><button type="button" class="btn" id="impGo">Load from text</button><label>Open character file<input type="file" id="impFile" accept=".json,application/json"></label></div>`;
@@ -247,6 +244,10 @@ function commit(){
   sync();
 }
 function load(s){st=fix(s);rebuild();applyScene();commit()}
+ShareUI.init({type:'character',noun:'character',button:$('pub'),getTitle:()=>st.name,
+  getData:()=>{const v=CharacterKit.validate(st,{share:true});if(!v.ok){const e=new Error(`This character can't be published yet: ${v.errors[0]}`);e.code='invalid';throw e}return v.character},
+  getThumb:()=>thumbOf?ShareUI.thumb(thumbOf(st),160,200):Promise.resolve(''),
+  load:d=>{const v=CharacterKit.validate(d,{share:true});if(!v.ok)return false;load(v.character);return true}});
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;render()}});
 $('ctl').addEventListener('click',e=>{
   const t=e.target;
@@ -256,6 +257,7 @@ $('ctl').addEventListener('click',e=>{
   if(t.dataset.load!==undefined||t.dataset.del!==undefined){let list=[];try{list=JSON.parse(localStorage.getItem('charStudioSaves')||'[]')}catch(x){}
     if(t.dataset.load!==undefined){load(list[t.dataset.load]);toast('Loaded')}else{list.splice(+t.dataset.del,1);store('charStudioSaves',JSON.stringify(list));render()}return}
   if(t.dataset.gal!==undefined&&gallery){load(gallery[t.dataset.gal].character);toast(`Loaded ${gallery[t.dataset.gal].character.name}`);return}
+  if(t.id==='pubNow'){ShareUI.open();return}
   if(t.id==='impGo'){try{const o=JSON.parse($('imp').value);if(!o||typeof o!=='object')throw 0;load(o);toast('Character loaded')}catch(x){toast('That text is not a character sheet')}return}
   if(t.id==='clearImg'){st.topImg='';if(st.topPat==='My image')st.topPat='Plain';rebuild();commit();return}
   const b=t.closest('button[data-v]');if(!b)return;
@@ -318,17 +320,17 @@ else{
   const cam=new T.PerspectiveCamera(32,1,.1,50);cam.position.set(1.0,1.2,4.6);
   const orbit=new T.OrbitControls(cam,ren.domElement);
   orbit.target.set(0,1.0,0);orbit.enableDamping=true;orbit.enablePan=false;orbit.minDistance=.8;orbit.maxDistance=8;orbit.maxPolarAngle=Math.PI*.55;orbit.autoRotateSpeed=2.2;
-  const hemi=new T.HemisphereLight(0xeef0ff,0x6a5a70,.75);scene.add(hemi);
+  const hemi=new T.HemisphereLight(0xf2f2f2,0x6a6a6a,.75);scene.add(hemi);
   const key=new T.DirectionalLight(0xfff1e0,1.25);key.position.set(2.5,4.5,3);key.castShadow=true;key.shadow.mapSize.set(1024,1024);
   Object.assign(key.shadow.camera,{left:-1.6,right:1.6,top:2.8,bottom:-.4});key.shadow.bias=-.0005;scene.add(key);
-  const rim=new T.DirectionalLight(0xaab8ff,.7);rim.position.set(-3,2.5,-3);scene.add(rim);
-  const plinth=new T.Mesh(new T.CylinderGeometry(.62,.66,.14,64),new T.MeshStandardMaterial({color:0xf2f3fa,roughness:.85}));plinth.position.y=-.07;plinth.receiveShadow=true;scene.add(plinth);
-  const ring=new T.Mesh(new T.TorusGeometry(.64,.008,8,96),new T.MeshBasicMaterial({color:0xff4b2b}));ring.rotation.x=Math.PI/2;ring.position.y=.002;scene.add(ring);
+  const rim=new T.DirectionalLight(0xdde3ea,.7);rim.position.set(-3,2.5,-3);scene.add(rim);
+  const plinth=new T.Mesh(new T.CylinderGeometry(.62,.66,.14,64),new T.MeshStandardMaterial({color:0xf0f0f0,roughness:.85}));plinth.position.y=-.07;plinth.receiveShadow=true;scene.add(plinth);
+  const ring=new T.Mesh(new T.TorusGeometry(.64,.008,8,96),new T.MeshBasicMaterial({color:0x9a9a9a}));ring.rotation.x=Math.PI/2;ring.position.y=.002;scene.add(ring);
   const floor=new T.Mesh(new T.PlaneGeometry(20,20),new T.ShadowMaterial({opacity:.18}));floor.rotation.x=-Math.PI/2;floor.position.y=-.14;floor.receiveShadow=true;scene.add(floor);
-  const LIGHTS={Studio:[0xeef0ff,.75,0xfff1e0,1.25,0xaab8ff,.7],Warm:[0xffe2c4,.7,0xffc48a,1.35,0xff8a65,.6],Cool:[0xd6e4ff,.8,0xdbe8ff,1.1,0x7fd1ff,.9],Spotlight:[0x8890c0,.28,0xffffff,1.9,0xff4b2b,1.1]};
+  const LIGHTS={Studio:[0xf2f2f2,.75,0xfff4e8,1.25,0xdde3ea,.7],Warm:[0xffe2c4,.7,0xffc48a,1.35,0xff8a65,.6],Cool:[0xd6e4ff,.8,0xdbe8ff,1.1,0x7fd1ff,.9],Spotlight:[0x888888,.28,0xffffff,1.9,0xd9411e,1.1]};
   applyScene=()=>{
     const L=LIGHTS[st.light]||LIGHTS.Studio;hemi.color.set(L[0]);hemi.intensity=L[1];key.color.set(L[2]);key.intensity=L[3];rim.color.set(L[4]);rim.intensity=L[5];
-    const b=BGS[st.bg];stage.style.background=b?`radial-gradient(ellipse 60% 70% at 50% 38%,${b[0]},${b[1]})`:'';
+    const b=BGS[st.bg];stage.style.background=b?b[0]:'';
     stage.classList.toggle('dark',!!(b&&b[2]));stage.classList.toggle('lite',!!(b&&!b[2]));
   };
   applyScene();
@@ -351,10 +353,9 @@ else{
   const cssCol=v=>{const d=document.createElement('i');d.style.color=`var(${v})`;stage.appendChild(d);const c=getComputedStyle(d).color;d.remove();return c};
   function picture(){
     ren.render(scene,cam);const c=document.createElement('canvas');c.width=ren.domElement.width;c.height=ren.domElement.height;const g=c.getContext('2d');
-    const b=BGS[st.bg],gr=g.createRadialGradient(c.width/2,c.height*.38,0,c.width/2,c.height*.38,Math.max(c.width,c.height)*.75);
-    gr.addColorStop(0,b?b[0]:cssCol('--wallA'));gr.addColorStop(1,b?b[1]:cssCol('--wallB'));
-    g.fillStyle=gr;g.fillRect(0,0,c.width,c.height);g.drawImage(ren.domElement,0,0);
-    g.fillStyle=getComputedStyle($('title')).color;g.font=`700 ${Math.round(c.height*.06)}px Outfit, Inter, sans-serif`;g.fillText(st.name||'Unnamed',c.width*.04,c.height*.1);
+    const b=BGS[st.bg];
+    g.fillStyle=b?b[0]:cssCol('--wallA');g.fillRect(0,0,c.width,c.height);g.drawImage(ren.domElement,0,0);
+    g.fillStyle=getComputedStyle($('title')).color;g.font=`600 ${Math.round(c.height*.06)}px var(--font)`;g.fillText(st.name||'Unnamed',c.width*.04,c.height*.1);
     return c;
   }
   $('snap').onclick=()=>{$('shotImg').src=picture().toDataURL('image/png');$('shot').classList.add('on');$('shotClose').focus()};

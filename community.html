@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Community · MakeCharacter</title>
+<style>
+:root{color-scheme:light dark;--font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--bg:light-dark(#ffffff,#161616);--ink:light-dark(#141414,#ececec);--soft:light-dark(#5f5f5f,#a3a3a3);--line:light-dark(#d6d6d6,#333333);--chip:light-dark(#f2f2f2,#202020);--acc:#d9411e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--font)}
+header{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:10px 20px;border-bottom:1px solid var(--line)}
+header strong{font-weight:600;margin-right:6px}
+header a{color:var(--ink);text-decoration:none;font-size:14px}
+header a:hover{text-decoration:underline}
+header a[aria-current=page]{font-weight:600;box-shadow:inset 0 -2px 0 var(--acc)}
+.sp{flex:1}
+button,.b{font:500 14px var(--font);min-height:36px;padding:0 12px;border-radius:3px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.main{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+main{max-width:1200px;margin:0 auto;padding:18px 20px 60px}
+h1{font:600 22px/1.25 var(--font);margin:0 0 4px}
+.lead{color:var(--soft);margin:0 0 16px}
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
+.tabs button{border:0;border-radius:0;background:none;color:var(--soft);min-height:40px;padding:0 14px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:3px;display:flex;flex-direction:column;background:var(--bg)}
+.card a.pic{display:block;aspect-ratio:16/10;background:var(--chip);border-bottom:1px solid var(--line)}
+.card.character a.pic{aspect-ratio:4/5}
+.card img{width:100%;height:100%;object-fit:contain;display:block}
+.card .txt{padding:8px 10px;display:grid;gap:1px}
+.card b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card small{color:var(--soft);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .own{display:flex;gap:6px;padding:0 10px 10px;flex-wrap:wrap}
+.card select{font:13px var(--font);min-height:32px;border:1px solid var(--line);border-radius:3px;background:var(--bg);color:var(--ink);flex:1}
+.card .own button{min-height:32px;font-size:13px}
+.empty{color:var(--soft);padding:24px 0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:3px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60;max-width:90vw}
+.toast.on{opacity:1}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <strong>MakeCharacter</strong>
+  <a href="index.html">Character Studio</a>
+  <a href="animator.html">Animator</a>
+  <a href="cutscene.html">Storyboard</a>
+  <a href="community.html" aria-current="page">Community</a>
+  <span class="sp"></span>
+  <span id="who"></span>
+</header>
+<main>
+  <h1>Community</h1>
+  <p class="lead">Characters, movies and animations people have published. Open one to look at it, remix it or edit it, depending on what its creator allows.</p>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div id="list" aria-live="polite"></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="js/firebase-config.js"></script>
+<script type="module" src="js/cloud.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>{$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>$('toast').classList.remove('on'),2600)};
+const TABS=[['character','Characters'],['movie','Movies'],['animation','Animations'],['mine','My work']];
+const PAGE={character:'index.html',movie:'cutscene.html',animation:'animator.html'};
+const KIND={character:'Character',movie:'Movie',animation:'Animation'};
+const ACCESS={private:'Private',view:'Anyone can view',remix:'Anyone can remix',edit:'Anyone can edit'};
+const safeThumb=t=>/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(t||'')?t:'';
+const ago=ms=>{if(!ms)return'';const d=(Date.now()-ms)/1000;if(d<90)return'just now';if(d<5400)return Math.round(d/60)+' min ago';if(d<129600)return Math.round(d/3600)+' h ago';if(d<2592000)return Math.round(d/86400)+' days ago';return new Date(ms).toLocaleDateString()};
+let tab=location.hash==='#mine'?'mine':'character',cloud=null,cache={};
+function tabs(){$('tabs').innerHTML=TABS.map(([k,n])=>`<button role="tab" data-tab="${k}" aria-selected="${k===tab}">${n}</button>`).join('')}
+$('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;history.replaceState(null,'',tab==='mine'?'#mine':location.pathname);tabs();show()};
+function who(){
+  if(!cloud){$('who').innerHTML='';return}
+  const u=cloud.user();
+  $('who').innerHTML=u?`<span style="font-size:14px;margin-right:8px">${esc(u.name)}</span><button id="out">Sign out</button>`:`<button class="main" id="in">Sign in with Google</button>`;
+}
+$('who').onclick=async e=>{
+  if(e.target.id==='in'){try{await cloud.signIn()}catch(err){if(err.code==='auth/unauthorized-domain')toast('Sign-in is not allowed on this address yet (see README).');else if(err.code&&!err.code.includes('popup-closed')&&!err.code.includes('cancelled'))toast('Could not sign in. Try again.')}}
+  if(e.target.id==='out')cloud.signOut();
+};
+function card(w,mine){
+  const href=`${PAGE[w.type]}?work=${encodeURIComponent(w.id)}`,th=safeThumb(w.thumb);
+  return`<div class="card ${esc(w.type)}"><a class="pic" href="${href}" aria-label="Open ${esc(w.title)}">${th?`<img alt="" src="${th}">`:''}</a>
+    <div class="txt"><b>${esc(w.title)}</b><small>${mine?esc(KIND[w.type]||''):'by '+esc(w.ownerName)} · ${esc(ACCESS[w.access]||'')}</small><small>${w.updatedByName&&w.updatedByName!==w.ownerName?'edited by '+esc(w.updatedByName)+' · ':''}${ago(w.updatedAt)}</small></div>
+    ${mine?`<div class="own"><select data-acc="${esc(w.id)}" aria-label="Who can see ${esc(w.title)}">${Object.entries(ACCESS).map(([k,n])=>`<option value="${k}"${k===w.access?' selected':''}>${n}</option>`).join('')}</select><button data-del="${esc(w.id)}">Delete</button></div>`:''}</div>`;
+}
+async function show(){
+  const box=$('list');
+  if(cloud===null){box.innerHTML=`<p class="empty">${window.FIREBASE_CONFIG?'Could not connect. Check your connection and reload.':"Publishing isn't switched on for this copy of the site yet. Its owner needs to add the Firebase settings (see the README)."}</p>`;return}
+  if(!cloud){box.innerHTML='<p class="empty">Loading…</p>';return}
+  if(tab==='mine'&&!cloud.user()){box.innerHTML='<p class="empty">Sign in to see what you have published, including private work.</p><button class="main" onclick="document.getElementById(\'in\').click()">Sign in with Google</button>';return}
+  const key=tab==='mine'?'mine:'+cloud.user().uid:tab;
+  if(!cache[key])box.innerHTML='<p class="empty">Loading…</p>';
+  try{
+    const list=cache[key]=tab==='mine'?await cloud.listMine():await cloud.listPublic(tab);
+    if(tab!==(key.startsWith('mine')?'mine':key))return;
+    box.innerHTML=list.length?`<div class="grid">${list.map(w=>card(w,tab==='mine')).join('')}</div>`:
+      `<p class="empty">${tab==='mine'?'Nothing yet. Use Publish in Character Studio, the Animator or the Storyboard editor.':'Nothing published here yet.'}</p>`;
+  }catch(e){box.innerHTML='<p class="empty">Could not load this list. Try again in a moment.</p>'}
+}
+$('list').addEventListener('change',async e=>{const s=e.target.closest('[data-acc]');if(!s)return;s.disabled=true;
+  try{await cloud.setAccess(s.dataset.acc,s.value);cache={};toast('Updated: '+ACCESS[s.value])}catch(err){toast('Could not change that. Try again.')}s.disabled=false});
+$('list').addEventListener('click',async e=>{const b=e.target.closest('[data-del]');if(!b)return;
+  const title=b.closest('.card').querySelector('b').textContent;if(!confirm(`Delete "${title}" from the website? This can't be undone.`))return;
+  b.disabled=true;try{await cloud.remove(b.dataset.del);cache={};toast('Deleted');show()}catch(err){b.disabled=false;toast('Could not delete. Try again.')}});
+tabs();show();
+window.cloudReady.then(c=>{cloud=c;if(c)c.onUser(()=>{who();cache={};show()});else{who();show()}});
+}
+</script>
+</body>
+</html>

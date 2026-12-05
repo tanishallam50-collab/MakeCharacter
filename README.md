@@ -1,12 +1,13 @@
 # MakeCharacter
 
-Three browser tools that share the same characters:
+Browser tools that share the same characters:
 
 - **Character Studio** (`index.html`): design a 3D character.
+- **Community** (`community.html`): browse what people have published.
 - **Animator** (`animator.html`): a keyframe animation editor. Pose each joint, keyframe it on a timeline, and the characters move smoothly from keyframe to keyframe.
 - **Storyboard editor** (`cutscene.html`): the simple way to make a movie from ready-made shots.
 
-All three are plain HTML files built with [three.js](https://threejs.org/), with no build step. Open `index.html`, or serve the folder (for example `python3 -m http.server`) so the community gallery can load.
+They are plain HTML files built with [three.js](https://threejs.org/), with no build step. Open `index.html`, or serve the folder (for example `python3 -m http.server`) so the community gallery can load.
 
 ## Putting the site online (one-time)
 
@@ -17,17 +18,62 @@ The site is meant to run on GitHub Pages:
 
 The **Deploy website** workflow then publishes the site on every push to `main`, at `https://tanishallam50-collab.github.io/makecharacter/`.
 
-## Community gallery (no database)
+## Publishing (characters, movies and animations)
 
-Anyone can share a character they made, and it becomes part of the website itself:
+Anyone can publish what they make to the website and choose who can see it:
 
-1. In Character Studio, open the **Saved** tab and press **Share … on GitHub**. GitHub opens a new issue with the character already filled in. The person needs a free GitHub account.
-2. The **Add shared character to gallery** workflow (`.github/workflows/gallery.yml`) checks the character with the same validator the website uses (`js/character.js`). It accepts only what Character Studio can produce: every field must be one the Studio makes, every number in range, every option a real option, every colour a hex colour, and names short plain text. Uploaded shirt pictures are never shared. Anything else is refused with a comment explaining why.
-3. If the character passes, the workflow adds it to `characters/gallery.json`, commits it, closes the issue with a thank-you, and redeploys the site.
+| Setting | Who can see it | What others can do |
+|---|---|---|
+| Private | Only the creator | Nothing |
+| Anyone can view | Everyone | Look at it |
+| Anyone can remix | Everyone | Open it and save their own copy; the original doesn't change |
+| Anyone can edit | Everyone | Anyone signed in can save changes over it |
 
-To remove a character from the gallery, delete its entry from `characters/gallery.json` and push.
+- Each editor has a **Publish** button. People sign in with Google. Others only see the creator name they type in, never their email.
+- Each published work gets a link that opens it in its editor.
+- `community.html` lists everything public. Its **My work** tab lets creators change a work's setting or delete it.
+- The creator of a work can always change its setting or delete it. Someone with "edit" access can change the work itself, but not its setting or its creator.
 
-Note: the check proves a character is something Studio could have made. It can't prove someone pressed the buttons themselves, but a hand-written file that passes is the same as one made in the Studio.
+This needs a small database, because a static site can't keep things private or decide who may edit. It uses **Firebase** (Google's free hosted database with Google sign-in). GitHub Pages stays as the host. The permission rules are in `firestore.rules`, and they are what actually enforces the settings. Until Firebase is set up, the Publish button explains that publishing is off, and everything else works as before.
+
+### Turning on publishing (one-time, about 10 minutes)
+
+1. Go to [console.firebase.google.com](https://console.firebase.google.com), press **Create a project**, and name it (for example `makecharacter`). Google Analytics isn't needed.
+2. **Build → Authentication → Get started → Sign-in method → Google**. Turn it on, pick your support email and save.
+3. Still in Authentication, open **Settings → Authorized domains → Add domain**. Add `tanishallam50-collab.github.io`.
+4. **Build → Firestore Database → Create database**. Choose a location near you and **production mode**.
+5. In Firestore, open the **Rules** tab. Replace everything with the contents of `firestore.rules` from this repository, then press **Publish**.
+6. In Firestore, open **Indexes → Composite → Create index**:
+   - Collection: `works`
+   - Fields: `type` Ascending, `access` Ascending, `updatedAt` Descending
+
+   The site works before this index is built, but the lists may come back in a different order.
+7. Open **Project settings** (the gear icon) **→ General → Your apps**, press the web icon `</>` and register an app (no hosting needed). Copy the `firebaseConfig` values into `js/firebase-config.js`, replacing `null`:
+
+   ```js
+   window.FIREBASE_CONFIG = {
+     apiKey: "…",
+     authDomain: "….firebaseapp.com",
+     projectId: "…",
+     storageBucket: "….appspot.com",
+     messagingSenderId: "…",
+     appId: "…"
+   };
+   ```
+
+   These values are meant to be public, because every visitor's browser needs them. The rules protect the data.
+8. Commit and push. The site redeploys, and **Publish** works.
+
+If you use the Firebase CLI, steps 5 and 6 are `firebase deploy --only firestore` (it uses `firebase.json`).
+
+**Running it:**
+- **Cost:** the free plan allows 50,000 reads and 20,000 writes a day, which is plenty for a small community.
+- **Removing something:** delete it in the Firestore console (**Data → works**).
+- **Uploaded pictures:** shirt pictures people upload are never published.
+
+### Older GitHub gallery
+
+Characters shared through the earlier GitHub-issue gallery (`characters/gallery.json`) still show up in the Studio's Saved tab and in the editors' character pickers. The workflow in `.github/workflows/gallery.yml` still accepts them. You can delete that workflow and its script now that publishing exists.
 
 ## Animator
 
