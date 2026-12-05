@@ -177,7 +177,7 @@ body{overflow:auto}
       <ol>
         <li><b>Click a body part</b> (or one of the dots) to pick that joint.</li>
         <li><b>Drag the coloured rings</b> to bend it. A keyframe ◆ appears on the timeline at the red line.</li>
-        <li><b>Move the red line</b> to a later time and pose the character again.</li>
+        <li><b>Move the red line</b> to a later time and pose the character again. Use <b>+ Key whole pose</b> to save every joint at once.</li>
         <li><b>Press Play.</b> The character moves smoothly from one keyframe to the next.</li>
       </ol>
       <p class="note">Drag in empty space to look around, right-drag to slide, scroll to zoom. Pick <b>Whole body</b> and <b>Move</b> to walk a character somewhere.</p>
@@ -194,7 +194,8 @@ body{overflow:auto}
       <button class="b" id="loopBtn" aria-pressed="false" title="Play over and over">Loop</button>
       <span id="tnow">0.00 s</span>
       <span class="sp"></span>
-      <button class="b" id="addKey" title="Add a keyframe for the selected joint here (K)">+ Key</button>
+      <button class="b" id="addKey" title="Add a keyframe for the selected joint here (K)">+ Key joint</button>
+      <button class="b" id="addPoseKey" title="Keyframe every joint and the body position here (Shift+K)">+ Key whole pose</button>
       <button class="b" id="delKey" title="Delete the selected keyframes (Delete)">Delete keys</button>
     </div>
     <div class="tlb" id="tlb"><div class="tg" id="tg"></div></div>
@@ -255,6 +256,9 @@ const trk=(a,j)=>{const g=P.tracks[a]||(P.tracks[a]={});return g[j]||(g[j]=[])};
 const castById=id=>P.cast.find(c=>c.id===id);
 function setKey(a,j,v,t=cur,e){
   const list=a==='cam'?P.cam:trk(a,j);t=snap(Math.max(0,Math.min(P.len,t)));if(Array.isArray(v))v=[...v];
+  /* a track's first keyframe after 0 s also gets a 0 s keyframe holding how it looked before,
+     so the part moves from that look into the new pose instead of having the pose from the start */
+  if(!list.length&&t>.001&&(a==='cam'||kindOf(j)!=='step')){const d=a==='cam'?DEF_CAM:{v:defOf(a,j)};list.push(a==='cam'?{t:0,p:[...d.p],l:[...d.l],e:'Smooth'}:{t:0,v:[...d.v],e:'Smooth'})}
   let k=list.find(q=>Math.abs(q.t-t)<.001);
   if(k){if(a==='cam'){k.p=v.p;k.l=v.l}else k.v=v;if(e)k.e=e}
   else{k=a==='cam'?{t,p:v.p,l:v.l,e:e||'Smooth'}:{t,v,e:e||'Smooth'};list.push(k);list.sort((x,y)=>x.t-y.t)}
@@ -525,7 +529,8 @@ function deleteKeys(){
   if(!selKeys.size)return toast('Click a keyframe ◆ on the timeline first');
   const nK=selKeys.size;for(const g of Object.values(P.tracks))for(const j of ROWS)if(g[j])g[j]=g[j].filter(k=>!selKeys.has(k));P.cam=P.cam.filter(k=>!selKeys.has(k));
   selKeys.clear();tlDirty=true;commit();renderPanel();toast(nK===1?'Deleted 1 keyframe':`Deleted ${nK} keyframes`)}
-$('addKey').onclick=addKeyHere;$('delKey').onclick=deleteKeys;
+function addPoseKey(){if(!sel.a)return toast('Pick a character first: click them in the view');for(const j of ['pos','rot',...JOINTS])setKey(sel.a,j,valueAt(sel.a,j));commit();renderPanel();toast(`Whole pose keyframed at ${cur.toFixed(2)} s`)}
+$('addKey').onclick=addKeyHere;$('addPoseKey').onclick=addPoseKey;$('delKey').onclick=deleteKeys;
 
 /* ---------- view tools ---------- */
 function setView(c){camView=c;$('vFree').setAttribute('aria-pressed',!c);$('vCam').setAttribute('aria-pressed',c);placeStage();speech.last=null;hintNow()}
@@ -647,7 +652,7 @@ function fileHTML(){
   <h2>Animation files</h2><div class="acts"><button class="b" data-act="saveFile">Save animation file</button><label class="file">Open animation file<input type="file" id="openFile" accept=".json,application/json"></label></div>
   <p class="note">Your work also saves itself in this browser.</p>
   <h2>Start again</h2><div class="acts"><button class="b" data-act="example">Load the example</button><button class="b" data-act="blank">New empty animation</button></div>
-  <h2>Keyboard</h2><div class="keys"><kbd>Space</kbd><span>Play or pause</span><kbd>K</kbd><span>Keyframe the selected joint</span><kbd>Delete</kbd><span>Delete selected keyframes</span><kbd>R</kbd> <span>Rotate handle</span><kbd>T</kbd><span>Move handle (whole body)</span><kbd>← →</kbd><span>Step 0.05 s (Shift: jump to keyframes)</span><kbd>Home</kbd><span>Go to the start</span><kbd>V</kbd><span>Free view / camera view</span><kbd>F</kbd><span>Focus on the selected character</span><kbd>Ctrl+C / V</kbd><span>Copy / paste pose</span><kbd>Ctrl+Z</kbd><span>Undo (Ctrl+Y redo)</span><kbd>Esc</kbd><span>Deselect</span></div>
+  <h2>Keyboard</h2><div class="keys"><kbd>Space</kbd><span>Play or pause</span><kbd>K</kbd><span>Keyframe the selected joint</span><kbd>Shift+K</kbd><span>Keyframe the whole pose</span><kbd>Delete</kbd><span>Delete selected keyframes</span><kbd>R</kbd> <span>Rotate handle</span><kbd>T</kbd><span>Move handle (whole body)</span><kbd>← →</kbd><span>Step 0.05 s (Shift: jump to keyframes)</span><kbd>Home</kbd><span>Go to the start</span><kbd>V</kbd><span>Free view / camera view</span><kbd>F</kbd><span>Focus on the selected character</span><kbd>Ctrl+C / V</kbd><span>Copy / paste pose</span><kbd>Ctrl+Z</kbd><span>Undo (Ctrl+Y redo)</span><kbd>Esc</kbd><span>Deselect</span></div>
   <p class="note">Want something simpler? The <a href="cutscene.html">storyboard editor</a> makes movies from ready-made shots.</p>`;
 }
 function renderPanel(){
@@ -722,7 +727,7 @@ document.addEventListener('keydown',e=>{
   if(mod&&k==='v'&&sel.a&&clip){if(playing)stop();for(const j of JOINTS)setKey(sel.a,j,clip[j]);commit();renderPanel();toast('Pose pasted');return}
   if(mod)return;
   if(e.key===' '&&!e.target.closest('button')){e.preventDefault();$('play').click()}
-  else if(k==='k'){if(playing)stop();addKeyHere()}
+  else if(k==='k'){if(playing)stop();e.shiftKey?addPoseKey():addKeyHere()}
   else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();deleteKeys()}
   else if(k==='r')setTool('rotate');
   else if(k==='t'){if(sel.a)sel.j='root';setTool('translate')}
@@ -806,7 +811,7 @@ function example(){
   P={v:1,title:'Hello in the park',set:'Park',len:8,cast:[{id:'mara',character:{...K.PRESETS[0].s,pose:'Stand'}},{id:'theo',character:{...K.PRESETS[1].s,held:'None',pose:'Stand'}}],tracks:{mara:{},theo:{}},cam:[]};
   setKey('mara','pos',[-1.3,0,0],0);setKey('mara','rot',[0,.35,0],0);setKey('mara','expr','Smile',0);
   setKey('mara','head',[0,0,0],0);setKey('mara','head',[0,0,0],1.4);setKey('mara','head',[0,.6,0],2.2);setKey('mara','rot',[0,.35,0],2.4);setKey('mara','rot',[0,1.1,0],3.2);
-  setKey('theo','pos',[5,0,.4],.3,'Linear');setKey('theo','pos',[1,0,.4],3);
+  setKey('theo','pos',[5,0,.4],0);setKey('theo','pos',[5,0,.4],.3,'Linear');setKey('theo','pos',[1,0,.4],3);
   setKey('theo','rot',[0,-1.45,0],0);setKey('theo','rot',[0,-1.45,0],3);setKey('theo','rot',[0,-1.2,0],3.4);setKey('theo','expr','Smile',0);
   walkSteps('theo',.3,3,false);
   const wave=(id,t0,sd)=>{const A=sd>0?'rA':'lA',E=sd>0?'rE':'lE';setKey(id,A,REST[A],t0);setKey(id,E,REST[E],t0);setKey(id,A,[0,0,2.5*sd],t0+.35);setKey(id,E,[0,0,.8*sd],t0+.35);
