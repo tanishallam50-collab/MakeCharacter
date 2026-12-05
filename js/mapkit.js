@@ -105,12 +105,22 @@
     if (shape === 'Zone') { p.collide = false; }
     return p;
   }
+  /* animations made in the Animator for this map; the Animator checks them fully when it opens one */
+  function cleanAnimations(list) {
+    return (Array.isArray(list) ? list : []).slice(0, 30).map(a => {
+      if (!a || typeof a !== 'object' || !a.project || typeof a.project !== 'object' || !Array.isArray(a.project.cast)) return null;
+      const pj = { ...a.project }; delete pj.map; pj.set = 'Custom';
+      let js; try { js = JSON.stringify(pj); } catch (e) { return null; }
+      if (js.length > 250000) return null;
+      return { id: str(a.id, 24).replace(/[^\w-]/g, '') || uid(), title: str(a.title, 60).trim() || 'Animation', project: JSON.parse(js) };
+    }).filter(Boolean);
+  }
   function clean(o) {
     if (!o || typeof o !== 'object' || !Array.isArray(o.parts)) throw new Error('This is not a map file.');
     const count = { n: 0 }, w = o.world && typeof o.world === 'object' ? o.world : {};
     const map = { v: 1, title: str(o.title, 60).trim() || 'My map',
       world: { sky: SKIES[w.sky] ? w.sky : 'Day', time: +num(w.time, 0, 24, 14).toFixed(2), fog: +num(w.fog, 0, 1, .15).toFixed(2), shadows: w.shadows !== false, bright: +num(w.bright, .2, 2, 1).toFixed(2) },
-      parts: o.parts.map(p => cleanPart(p, 0, count)).filter(Boolean), story: cleanStory(o.story) };
+      parts: o.parts.map(p => cleanPart(p, 0, count)).filter(Boolean), story: cleanStory(o.story), animations: cleanAnimations(o.animations) };
     const seen = new Set();
     (function walk(list) { for (const p of list) { while (seen.has(p.id)) p.id = uid(); seen.add(p.id); if (p.children) walk(p.children); } })(map.parts);
     return map;
@@ -162,7 +172,110 @@
     Finish: () => [P('Block', [0, .25, 0], [5, .5, 5], '#f2c230', 'Neon', { name: 'Finish', effect: 'Win' }), P('Sign', [0, 2.2, -2.3], [4, 1.4, .2], '#141414', 'Smooth', { name: 'Sign', text: 'FINISH' })],
     Spinner: () => [P('Cylinder', [0, .5, 0], [.6, 1, .6], '#3a3d48', 'Metal', { name: 'Base' }), P('Block', [0, 1.1, 0], [9, .4, .4], '#ff3b30', 'Neon', { name: 'Spinning bar', effect: 'Kill', motion: 'Spin', speed: 1 })],
   };
-  const MODEL_GROUPS = { Nature: ['Tree', 'Pine tree', 'Bush', 'Rock', 'Flowers'], Buildings: ['House', 'Tower', 'Stairs', 'Bridge', 'Fence', 'Road', 'Pool'], Furniture: ['Bench', 'Table', 'Chair', 'Lamp post', 'Car'], Obby: ['Platform', 'Kill brick', 'Jump pad', 'Speed pad', 'Checkpoint', 'Finish', 'Spinner'] };
+  /* ---------- interior furniture (front faces +z, origin on the floor) ---------- */
+  const WOOD = '#a0703c', DARKWOOD = '#6b4528', CREAM = '#e9e3d6', WHITE = '#f2f2f2';
+  const legs4 = (w, d, h, c = DARKWOOD, t = .06) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => P('Block', [x * (w / 2 - t), h / 2, z * (d / 2 - t)], [t, h, t], c, 'Wood', { name: 'Leg' }));
+  Object.assign(MODELS, {
+    Sofa: () => [P('Block', [0, .3, .05], [2.2, .4, .85], '#4a6cff', 'Fabric', { name: 'Seat' }), P('Block', [0, .72, -.34], [2.2, .65, .22], '#4a6cff', 'Fabric', { name: 'Back' }),
+      P('Block', [-1.0, .48, .05], [.22, .55, .85], '#4a6cff', 'Fabric', { name: 'Arm' }), P('Block', [1.0, .48, .05], [.22, .55, .85], '#4a6cff', 'Fabric', { name: 'Arm' }),
+      P('Block', [-.45, .56, .08], [.85, .12, .62], '#6b86ff', 'Fabric', { name: 'Cushion' }), P('Block', [.45, .56, .08], [.85, .12, .62], '#6b86ff', 'Fabric', { name: 'Cushion' })],
+    Armchair: () => [P('Block', [0, .3, .05], [.95, .4, .85], '#d9737a', 'Fabric', { name: 'Seat' }), P('Block', [0, .72, -.34], [.95, .65, .22], '#d9737a', 'Fabric', { name: 'Back' }),
+      P('Block', [-.42, .48, .05], [.16, .5, .85], '#d9737a', 'Fabric', { name: 'Arm' }), P('Block', [.42, .48, .05], [.16, .5, .85], '#d9737a', 'Fabric', { name: 'Arm' })],
+    'Coffee table': () => [P('Block', [0, .42, 0], [1.2, .06, .6], WOOD, 'Wood', { name: 'Top' }), ...legs4(1.2, .6, .4)],
+    Rug: () => [P('Cylinder', [0, .012, 0], [2.6, .02, 1.8], '#d9737a', 'Fabric', { name: 'Rug', collide: false })],
+    'Floor lamp': () => [P('Cylinder', [0, .02, 0], [.35, .04, .35], '#2a2d38', 'Metal', { name: 'Base' }), P('Cylinder', [0, .82, 0], [.04, 1.6, .04], '#2a2d38', 'Metal', { name: 'Pole' }),
+      P('Cone', [0, 1.78, 0], [.55, .4, .55], '#fff2c4', 'Neon', { name: 'Shade', collide: false }), P('Light', [0, 1.55, 0], [.5, .5, .5], '#ffd9a0', 'Neon', { bright: 1.2, range: 8 })],
+    TV: () => [P('Block', [0, .25, 0], [1.6, .5, .45], DARKWOOD, 'Wood', { name: 'Stand' }), P('Block', [0, .98, -.05], [1.4, .8, .06], '#141414', 'Smooth', { name: 'TV' }), P('Block', [0, .98, -.015], [1.3, .7, .01], '#25303d', 'Glass', { name: 'Screen', collide: false })],
+    Bookshelf: () => { const out = [P('Block', [0, .9, -.15], [1, 1.8, .02], DARKWOOD, 'Wood', { name: 'Back' }), P('Block', [-.48, .9, 0], [.04, 1.8, .32], WOOD, 'Wood', { name: 'Side' }), P('Block', [.48, .9, 0], [.04, 1.8, .32], WOOD, 'Wood', { name: 'Side' })];
+      [.02, .6, 1.2, 1.78].forEach(y => out.push(P('Block', [0, y, 0], [1, .04, .32], WOOD, 'Wood', { name: 'Shelf' })));
+      const cols = ['#c4281c', '#4a90d9', '#f2c230', '#34c759', '#6b3fa0', '#e9dcc6'];
+      [.04, .62, 1.22].forEach((y, r) => { let x = -.42; for (let i = 0; i < 7; i++) { const w = .06 + ((i * 7 + r * 3) % 4) * .015, h = .3 + ((i * 5 + r) % 3) * .06; out.push(P('Block', [x + w / 2, y + .02 + h / 2, .02], [w, h, .22], cols[(i + r * 2) % 6], 'Plastic', { name: 'Book' })); x += w + .02; if (x > .38) break; } });
+      return out; },
+    'Potted plant': () => [P('Cylinder', [0, .22, 0], [.45, .44, .45], '#c0643c', 'Plastic', { name: 'Pot' }), P('Ball', [0, .8, 0], [.85, .85, .85], '#4f9e47', 'Grass', { name: 'Leaves' }), P('Ball', [.12, 1.15, .05], [.55, .55, .55], '#5cb352', 'Grass', { name: 'Leaves' })],
+    Painting: () => [P('Block', [0, 0, 0], [1.2, .8, .05], DARKWOOD, 'Wood', { name: 'Frame', collide: false }), P('Block', [0, 0, .028], [1.05, .65, .01], '#2f7d5b', 'Smooth', { name: 'Picture', collide: false }), P('Ball', [.2, .08, .036], [.3, .3, .01], '#f2c230', 'Smooth', { name: 'Sun', collide: false })],
+    'Kitchen counter': () => [P('Block', [0, .43, 0], [2, .86, .6], CREAM, 'Smooth', { name: 'Cabinet' }), P('Block', [0, .89, .01], [2.02, .06, .64], '#e6e2da', 'Marble', { name: 'Worktop' }),
+      ...[-.5, .5].map(x => P('Block', [x, .7, .305], [.2, .03, .02], '#8a8f96', 'Metal', { name: 'Handle', collide: false }))],
+    'Wall cabinet': () => [P('Block', [0, 0, 0], [2, .7, .35], CREAM, 'Smooth', { name: 'Cabinet' }), ...[-.5, .5].map(x => P('Block', [x, -.25, .18], [.2, .03, .02], '#8a8f96', 'Metal', { name: 'Handle', collide: false }))],
+    Stove: () => [P('Block', [0, .43, 0], [.7, .86, .6], '#d8d8d8', 'Metal', { name: 'Stove' }), P('Block', [0, .88, 0], [.7, .04, .6], '#1d1d1d', 'Smooth', { name: 'Hob' }),
+      ...[[-.17, -.13], [.17, -.13], [-.17, .15], [.17, .15]].map(([x, z]) => P('Cylinder', [x, .905, z], [.18, .01, .18], '#3a3a3a', 'Metal', { name: 'Burner', collide: false })),
+      P('Block', [0, .45, .301], [.5, .3, .01], '#25303d', 'Glass', { name: 'Oven door', collide: false })],
+    'Kitchen sink': () => [P('Block', [0, .43, 0], [1.2, .86, .6], CREAM, 'Smooth', { name: 'Cabinet' }), P('Block', [0, .89, .01], [1.22, .06, .64], '#e6e2da', 'Marble', { name: 'Worktop' }),
+      P('Block', [0, .905, .02], [.55, .02, .38], '#b8bcc2', 'Metal', { name: 'Basin', collide: false }), P('Cylinder', [0, 1.05, -.22], [.04, .3, .04], '#b8bcc2', 'Metal', { name: 'Tap' }), P('Block', [0, 1.19, -.14], [.04, .04, .18], '#b8bcc2', 'Metal', { name: 'Spout' })],
+    Fridge: () => [P('Block', [0, .95, 0], [.8, 1.9, .7], WHITE, 'Smooth', { name: 'Fridge' }), P('Block', [0, 1.25, .352], [.8, .02, .01], '#c8c8c8', 'Plastic', { name: 'Door line', collide: false }),
+      P('Block', [.32, 1.55, .37], [.03, .4, .04], '#8a8f96', 'Metal', { name: 'Handle' }), P('Block', [.32, .9, .37], [.03, .3, .04], '#8a8f96', 'Metal', { name: 'Handle' })],
+    'Dining table': () => [P('Block', [0, .76, 0], [1.6, .06, .9], WOOD, 'Wood', { name: 'Top' }), ...legs4(1.6, .9, .74)],
+    Bed: () => [P('Block', [0, .18, 0], [1.7, .35, 2.2], WOOD, 'Wood', { name: 'Frame' }), P('Block', [0, .47, .02], [1.6, .24, 2.1], WHITE, 'Fabric', { name: 'Mattress' }),
+      P('Block', [0, .6, .32], [1.64, .06, 1.42], '#4a90d9', 'Fabric', { name: 'Blanket' }), P('Block', [-.4, .66, -.75], [.6, .15, .4], WHITE, 'Fabric', { name: 'Pillow' }), P('Block', [.4, .66, -.75], [.6, .15, .4], WHITE, 'Fabric', { name: 'Pillow' }),
+      P('Block', [0, .6, -1.08], [1.7, 1.2, .08], DARKWOOD, 'Wood', { name: 'Headboard' })],
+    Nightstand: () => [P('Block', [0, .28, 0], [.5, .55, .42], WOOD, 'Wood', { name: 'Nightstand' }), P('Block', [0, .4, .215], [.12, .03, .02], '#8a8f96', 'Metal', { name: 'Handle', collide: false }),
+      P('Cylinder', [0, .6, 0], [.14, .1, .14], '#2a2d38', 'Metal', { name: 'Lamp base' }), P('Cone', [0, .78, 0], [.3, .24, .3], '#fff2c4', 'Neon', { name: 'Lamp shade', collide: false })],
+    Wardrobe: () => [P('Block', [0, 1.05, 0], [1.2, 2.1, .6], WOOD, 'Wood', { name: 'Wardrobe' }), P('Block', [0, 1.05, .302], [.02, 2, .01], DARKWOOD, 'Wood', { name: 'Door gap', collide: false }),
+      P('Block', [-.08, 1.1, .32], [.03, .3, .03], '#8a8f96', 'Metal', { name: 'Handle' }), P('Block', [.08, 1.1, .32], [.03, .3, .03], '#8a8f96', 'Metal', { name: 'Handle' })],
+    Bathtub: () => [P('Block', [0, .28, 0], [1.7, .55, .8], WHITE, 'Smooth', { name: 'Bathtub' }), P('Block', [0, .54, 0], [1.5, .02, .6], '#7fc8ef', 'Water', { name: 'Water', collide: false }),
+      P('Cylinder', [-.75, .7, 0], [.04, .3, .04], '#b8bcc2', 'Metal', { name: 'Tap' })],
+    Toilet: () => [P('Cylinder', [0, .2, .05], [.38, .4, .48], WHITE, 'Smooth', { name: 'Base' }), P('Cylinder', [0, .42, .05], [.42, .05, .5], WHITE, 'Smooth', { name: 'Seat' }), P('Block', [0, .62, -.22], [.45, .45, .2], WHITE, 'Smooth', { name: 'Tank' })],
+    'Bathroom sink': () => [P('Block', [0, .4, 0], [.8, .8, .45], WHITE, 'Smooth', { name: 'Cabinet' }), P('Block', [0, .83, .01], [.82, .06, .47], '#e6e2da', 'Marble', { name: 'Top' }),
+      P('Cylinder', [0, .92, -.15], [.04, .14, .04], '#b8bcc2', 'Metal', { name: 'Tap' }), P('Block', [0, 1.6, -.2], [.7, .9, .03], '#d7e6ee', 'Metal', { name: 'Mirror', collide: false })],
+    'Open door': () => [P('Block', [.43, 1.1, .45], [.06, 2.2, .9], '#8a5a34', 'Planks', { name: 'Door' }), P('Ball', [.48, 1.05, .82], [.07, .07, .07], '#c9c9c9', 'Metal', { name: 'Knob', collide: false })],
+  });
+  /* walls with door and window openings: along x at a fixed z, or along z at a fixed x; floor top y0, height h */
+  function wall(axis, fixed, a0, a1, openings, color, mat, y0 = .2, h = 3, t = .2, name = 'Wall') {
+    const out = [], seg = (s0, s1, b, top, nm = name, extra = {}) => {
+      const len = s1 - s0; if (len <= .01 || top - b <= .01) return; const c = (s0 + s1) / 2, y = (b + top) / 2;
+      out.push(axis === 'x' ? P('Block', [c, y, fixed], [len, top - b, t], color, mat, { name: nm, ...extra }) : P('Block', [fixed, y, c], [t, top - b, len], color, mat, { name: nm, ...extra }));
+    };
+    let cur = a0; const top = y0 + h;
+    for (const o of [...openings].sort((x, y) => x.c - y.c)) {
+      seg(cur, o.c - o.w / 2, y0, top);
+      if (o.b > y0) seg(o.c - o.w / 2, o.c + o.w / 2, y0, o.b);
+      seg(o.c - o.w / 2, o.c + o.w / 2, o.t, top);
+      if (o.glass) { const g = axis === 'x' ? P('Block', [o.c, (o.b + o.t) / 2, fixed], [o.w, o.t - o.b, .04], '#bfe3f2', 'Glass', { name: 'Window' }) : P('Block', [fixed, (o.b + o.t) / 2, o.c], [.04, o.t - o.b, o.w], '#bfe3f2', 'Glass', { name: 'Window' }); out.push(g);
+        out.push(axis === 'x' ? P('Block', [o.c, o.b - .03, fixed], [o.w + .1, .06, t + .1], WHITE, 'Smooth', { name: 'Sill' }) : P('Block', [fixed, o.b - .03, o.c], [t + .1, .06, o.w + .1], WHITE, 'Smooth', { name: 'Sill' })); }
+      cur = o.c + o.w / 2;
+    }
+    seg(cur, a1, y0, top);
+    return out;
+  }
+  const win = (c, w = 2, b = 1.1, t = 2.5) => ({ c, w, b: b, t, glass: true }), door = (c, w = 1.1) => ({ c, w, b: .2, t: 2.45 });
+  MODELS['Furnished house'] = () => {
+    const F = .2, EXT = '#efe4d3', INT = '#f3e3d3';
+    const floors = G('Floors', [
+      P('Block', [0, .1, 0], [16.4, .2, 12.4], '#9e9e9e', 'Concrete', { name: 'Foundation' }),
+      P('Block', [-2.5, .205, 3], [11, .01, 6], '#b07c4f', 'Planks', { name: 'Living room floor', collide: false }),
+      P('Block', [5.5, .205, 0], [5, .01, 12], '#d8d8d8', 'Tiles', { name: 'Kitchen floor', collide: false }),
+      P('Block', [-4.5, .205, -3], [7, .01, 6], '#b07c4f', 'Planks', { name: 'Bedroom floor', collide: false }),
+      P('Block', [1, .205, -3], [4, .01, 6], '#cfe3ee', 'Tiles', { name: 'Bathroom floor', collide: false }),
+      P('Block', [-3, .1, 6.8], [2.2, .2, 1.2], '#9e9e9e', 'Concrete', { name: 'Front step' })]);
+    const walls = G('Walls', [
+      ...wall('x', 6.1, -8.2, 8.2, [win(-6.2), door(-3, 1.3), win(.5), win(5.5, 1.6)], EXT, 'Brick', F, 3, .2, 'Front wall'),
+      ...wall('x', -6.1, -8.2, 8.2, [win(-4.5), win(1, 1, 1.6, 2.4), win(5.5, 1.6)], EXT, 'Brick', F, 3, .2, 'Back wall'),
+      ...wall('z', -8.1, -6, 6, [win(3), win(-3, 1.6)], EXT, 'Brick', F, 3, .2, 'Left wall'),
+      ...wall('z', 8.1, -6, 6, [win(0)], EXT, 'Brick', F, 3, .2, 'Right wall'),
+      ...wall('x', 0, -8, 3, [door(-4.5), door(1, 1)], INT, 'Plastic', F, 3, .15, 'Inside wall'),
+      ...wall('z', -1, -6, 0, [], INT, 'Plastic', F, 3, .15, 'Inside wall'),
+      ...wall('z', 3, -6, 6, [{ c: 3, w: 4, b: F, t: 2.6 }], INT, 'Plastic', F, 3, .15, 'Inside wall')]);
+    const roof = G('Roof', [
+      P('Wedge', [0, 4.5, -3.2], [17, 2.6, 6.6], '#6b4a3a', 'Shingles', { name: 'Roof', rot: [0, Math.PI, 0] }),
+      P('Wedge', [0, 4.5, 3.2], [17, 2.6, 6.6], '#6b4a3a', 'Shingles', { name: 'Roof' }),
+      P('Block', [0, 3.22, 0], [16.4, .04, 12.4], INT, 'Plastic', { name: 'Ceiling' })]);
+    const m = (n, pos, ry = 0) => model(n, pos, [0, ry, 0]), PI = Math.PI;
+    const living = G('Living room', [
+      m('Rug', [-3, F, 3.2]), m('Sofa', [-3, F, 1.0]), m('Coffee table', [-3, F, 2.9]), m('TV', [-3, F, 5.6], PI), m('Armchair', [-6.6, F, 2.8], PI / 2),
+      m('Floor lamp', [-7.4, F, 1.0]), m('Bookshelf', [1.9, F, 1.0], -PI / 2), m('Potted plant', [-7.3, F, 5.4]), m('Potted plant', [2.3, F, 5.4]),
+      m('Painting', [-3, 1.9, .1]), m('Open door', [-3, F, 6.02], PI)]);
+    const kitchen = G('Kitchen', [
+      m('Kitchen counter', [5.2, F, -5.65]), m('Stove', [6.6, F, -5.65]), m('Kitchen sink', [7.65, F, -3.9], -PI / 2), m('Kitchen counter', [7.65, F, -1.9], -PI / 2),
+      m('Fridge', [3.6, F, -5.6]), m('Wall cabinet', [5.4, 2.45, -5.78]), m('Dining table', [5.4, F, 3]),
+      m('Chair', [4.6, F, 2.2]), m('Chair', [6.2, F, 2.2]), m('Chair', [4.6, F, 3.8], PI), m('Chair', [6.2, F, 3.8], PI),
+      P('Light', [5.4, 2.9, 0], [.5, .5, .5], '#ffe7c4', 'Neon', { bright: 1.3, range: 10 })]);
+    const bedroom = G('Bedroom', [
+      m('Bed', [-4.5, F, -4.7]), m('Nightstand', [-5.75, F, -5.6]), m('Nightstand', [-3.25, F, -5.6]), m('Wardrobe', [-7.6, F, -1.5], PI / 2),
+      m('Rug', [-4.5, F, -2.6]), m('Potted plant', [-1.6, F, -5.4]), P('Light', [-4.5, 2.9, -3], [.5, .5, .5], '#ffe7c4', 'Neon', { bright: 1.1, range: 8 })]);
+    const bathroom = G('Bathroom', [
+      m('Bathtub', [1, F, -5.5]), m('Toilet', [-.5, F, -1.2], PI / 2), m('Bathroom sink', [2.65, F, -2.2], -PI / 2), P('Light', [1, 2.9, -3], [.5, .5, .5], '#f4f7ff', 'Neon', { bright: 1, range: 6 })]);
+    return [floors, walls, living, kitchen, bedroom, bathroom, roof, P('Light', [-3, 2.9, 3], [.5, .5, .5], '#ffe7c4', 'Neon', { bright: 1.2, range: 10 })];
+  };
+  const MODEL_GROUPS = { Nature: ['Tree', 'Pine tree', 'Bush', 'Rock', 'Flowers'], Buildings: ['Furnished house', 'House', 'Tower', 'Stairs', 'Bridge', 'Fence', 'Road', 'Pool'], Furniture: ['Bench', 'Table', 'Chair', 'Lamp post', 'Car'], Interior: ['Sofa', 'Armchair', 'Coffee table', 'Rug', 'Floor lamp', 'TV', 'Bookshelf', 'Potted plant', 'Painting', 'Kitchen counter', 'Wall cabinet', 'Stove', 'Kitchen sink', 'Fridge', 'Dining table', 'Bed', 'Nightstand', 'Wardrobe', 'Bathtub', 'Toilet', 'Bathroom sink', 'Open door'], Obby: ['Platform', 'Kill brick', 'Jump pad', 'Speed pad', 'Checkpoint', 'Finish', 'Spinner'] };
   const model = (name, pos = [0, 0, 0], rot = [0, 0, 0]) => G(name, MODELS[name](), pos, rot);
 
   const base = (mat = 'Grid', color = '#8f8f8f', size = 200) => P('Block', [0, -.5, 0], [size, 1, size], color, mat, { name: 'Baseplate', locked: true });
@@ -218,6 +331,9 @@
           { goal: 'Defeat the bandits', done: 'Defeat', target: 'all', say: [{ who: 'Bandit boss', text: 'Who invited you?' }] }],
           end: 'The tower is safe again. Nice work!' } };
     } },
+    'Furnished house': { d: 'A house with a living room, kitchen, bedroom and bathroom.', make: () => ({ title: 'Furnished house', world: { sky: 'Day', time: 15, fog: .1 }, parts: [
+      base('Grass', '#5d9b46', 120), spawn([-3, .2, 10]), model('Furnished house', [0, 0, 0]),
+      P('Block', [-3, .03, 9], [2, .06, 4], '#c8b89a', 'Cobblestone', { name: 'Path', collide: false }), model('Tree', [-12, 0, 8]), model('Tree', [11, 0, 9]), model('Bush', [2, 0, 8]), model('Bush', [-8, 0, 8]), model('Fence', [8, 0, 10]) ] }) },
     'Empty sky': { d: 'Nothing but a small platform. Build anywhere.', make: () => ({ title: 'Sky island', world: { sky: 'Day', time: 9, fog: 0 }, parts: [P('Block', [0, -.5, 0], [8, 1, 8], '#8f8f8f', 'Grid', { name: 'Platform' }), spawn()] }) },
   };
 
@@ -384,6 +500,7 @@
     }
     function buildPart(p, opts = {}) {
       let o;
+      if (opts.skip && opts.skip.has(p.id)) { const g = new T.Group(); g.userData.skipped = p; return g; }
       if (p.shape === 'Group') { o = new T.Group(); for (const c of p.children) o.add(buildPart(c, opts)); }
       else if (p.shape === 'NPC') o = npc(p, opts);
       else if (p.shape === 'Vehicle') o = vehicle(p);
@@ -415,7 +532,7 @@
       }
       o.position.set(...p.pos); o.rotation.set(...p.rot);
       o.userData.part = p;
-      if (p.hidden && opts.editor) o.visible = false;
+      if (p.hidden && (opts.editor || opts.hideHidden)) o.visible = false;
       return o;
     }
     function lighting(world) {

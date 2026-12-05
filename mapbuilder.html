@@ -36,7 +36,7 @@ select,input[type=number],input[type=text]{font:13.5px var(--font);min-height:32
 .left{border-right:1px solid var(--line)}
 .right{border-left:1px solid var(--line)}
 .tabs{display:flex;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
-.tabs button{flex:1;border:0;background:none;min-height:38px;color:var(--soft);border-bottom:2px solid transparent}
+.tabs button{flex:1;padding:0 4px;border:0;background:none;min-height:38px;color:var(--soft);border-bottom:2px solid transparent}
 .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
 .pane{padding:10px 12px 40px}
 h2{font:600 15px/1.3 var(--font);margin:0 0 8px}
@@ -151,7 +151,7 @@ body{overflow:auto}
     <button class="b" id="helpBtn">How to</button>
   </div>
   <aside class="left" aria-label="Insert and explorer">
-    <div class="tabs" role="tablist" id="ltabs"><button role="tab" data-lt="Insert" aria-selected="true">Insert</button><button role="tab" data-lt="Explorer" aria-selected="false">Explorer</button><button role="tab" data-lt="Story" aria-selected="false">Story</button></div>
+    <div class="tabs" role="tablist" id="ltabs"><button role="tab" data-lt="Insert" aria-selected="true">Insert</button><button role="tab" data-lt="Explorer" aria-selected="false">Explorer</button><button role="tab" data-lt="Story" aria-selected="false">Story</button><button role="tab" data-lt="Animate" aria-selected="false">Animate</button></div>
     <div class="pane" id="lpane"></div>
   </aside>
   <div class="view" id="view">
@@ -220,11 +220,11 @@ function serial(o){
   if(p.shape==='Group')p.children=o.children.filter(isPart).map(serial);
   return p;
 }
-let story={steps:[],end:''};
-const toMap=()=>({v:1,title,world:{...world},parts:root.children.filter(isPart).map(serial),story:JSON.parse(JSON.stringify(story))});
+let story={steps:[],end:''},animations=[];
+const toMap=()=>({v:1,title,world:{...world},parts:root.children.filter(isPart).map(serial),story:JSON.parse(JSON.stringify(story)),animations:JSON.parse(JSON.stringify(animations))});
 const countParts=()=>{let k=0;root.traverse(o=>{if(isPart(o))k++});return k};
 function clearRoot(){for(const o of [...root.children]){root.remove(o);kit.dispose(o)}}
-function loadMap(m){clearRoot();sel=[];title=m.title;world={...m.world};story=m.story?JSON.parse(JSON.stringify(m.story)):{steps:[],end:''};kit.buildMap(m,root,{editor:true});applyWorld();$('title').value=title;afterSel();renderLeft()}
+function loadMap(m){clearRoot();sel=[];title=m.title;world={...m.world};story=m.story?JSON.parse(JSON.stringify(m.story)):{steps:[],end:''};animations=m.animations?JSON.parse(JSON.stringify(m.animations)):[];kit.buildMap(m,root,{editor:true});applyWorld();$('title').value=title;afterSel();renderLeft()}
 function applyWorld(){
   const L=kit.lighting(world);scene.background=kit.skyTexture(...L.sky);scene.fog=L.fog?new T.Fog(kit.lin(L.fog[0]),L.fog[1],L.fog[2]):null;
   hemi.color.set(L.hemi[0]);hemi.groundColor.set(L.hemi[1]);hemi.intensity=L.hemi[2];sun.color.set(L.key[0]);sun.intensity=L.key[1];fill.color.set(L.fill[0]);fill.intensity=L.fill[1];
@@ -417,6 +417,33 @@ function storyHTML(){
   <div class="lab" style="margin-top:10px">Message when the story is finished</div><input type="text" data-st="end" data-i="0" maxlength="160" value="${esc(story.end)}" placeholder="e.g. You saved the town!" style="width:100%">
   <p class="note">No steps? Then playing is free roam: drive, explore and fight.</p>`;
 }
+function animateHTML(){
+  const npcs=partsOf('NPC').length;
+  return`<h2>Animations</h2><p class="note">Make cutscenes and character animations on this map with the Animator. They're saved inside the map, so they come with it when you download the map file.</p>
+  ${animations.length?`<ul class="list">${animations.map((a,i)=>`<li><span>${esc(a.title)} <small style="color:var(--soft)">${Math.round(a.project.len||8)} s · ${(a.project.cast||[]).length} characters</small></span><button class="b" data-an="edit" data-i="${i}">Edit</button><button class="b" data-an="del" data-i="${i}" aria-label="Delete ${esc(a.title)}">Delete</button></li>`).join('')}</ul>`:'<p class="note">No animations yet.</p>'}
+  <div class="acts"><button class="b main" data-an="new" data-i="0">+ New animation</button></div>
+  <p class="note">${npcs?`The Animator can bring in the ${npcs} character${npcs>1?'s':''} on this map, standing where you put them.`:'Tip: place characters first (Insert → Game), then the Animator can bring them in where they stand.'}</p>`;
+}
+function openAnimator(i){
+  commit();store('mapBuilderMap',JSON.stringify(toMap()));
+  const a=animations[i];if(!store('mapAnimEdit',JSON.stringify(a?{id:a.id,project:a.project}:{})))return toast('This browser has no room left');
+  const box=document.createElement('div');box.id='animBox';box.setAttribute('role','dialog');box.setAttribute('aria-label','Animator');
+  box.style.cssText='position:fixed;inset:0;z-index:70;background:var(--bg)';box.innerHTML='<iframe src="animator.html?embed=map" title="Animator" style="border:0;width:100%;height:100%;display:block"></iframe>';
+  document.body.appendChild(box);
+}
+addEventListener('message',e=>{
+  if(e.origin!==location.origin||!e.data||e.data.type!=='mapAnim')return;const d=e.data;
+  if(d.action==='save'&&d.project&&typeof d.project==='object'){
+    const entry=MK.clean({parts:[],animations:[{id:d.id,title:d.project.title,project:d.project}]}).animations[0];if(!entry)return toast('That animation is too big to keep in the map');
+    const i=animations.findIndex(a=>a.id===entry.id);if(i>=0)animations[i]=entry;else animations.push(entry);commit();if(ltab==='Animate')renderLeft();
+  }
+  if(d.action==='close'){const b=$('animBox');if(b)b.remove();ltab='Animate';renderLeft()}
+});
+function animAct(a,i){
+  if(a==='new'){if(animations.length>=30)return toast('A map can keep up to 30 animations');openAnimator(-1)}
+  if(a==='edit')openAnimator(i);
+  if(a==='del'&&animations[i]&&confirm(`Delete the animation "${animations[i].title}"?`)){animations.splice(i,1);commit();renderLeft()}
+}
 function storyAct(a,i){
   const S=story.steps;
   if(a==='add')S.push({goal:'',done:'None',target:'',secs:5,say:[]});
@@ -435,7 +462,7 @@ $('lpane').addEventListener('change',e=>{
 });
 function renderLeft(){
   document.querySelectorAll('#ltabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.lt===ltab));
-  const y=$('lpane').parentElement.scrollTop;$('lpane').innerHTML=ltab==='Insert'?insertHTML():ltab==='Story'?storyHTML():explorerHTML();$('lpane').parentElement.scrollTop=y;
+  const y=$('lpane').parentElement.scrollTop;$('lpane').innerHTML=ltab==='Insert'?insertHTML():ltab==='Story'?storyHTML():ltab==='Animate'?animateHTML():explorerHTML();$('lpane').parentElement.scrollTop=y;
   if(ltab==='Insert'){paintThumbs();const s=$('search');if(s&&document.activeElement!==s&&query)s.focus()}
 }
 $('ltabs').onclick=e=>{const b=e.target.closest('[data-lt]');if(b){ltab=b.dataset.lt;renderLeft()}};
@@ -446,6 +473,7 @@ $('lpane').addEventListener('click',e=>{
   if(b.dataset.model)return insertModel(b.dataset.model);
   if(b.dataset.game)return insertData(GAME_ITEMS[b.dataset.game]());
   if(b.dataset.sa)return storyAct(b.dataset.sa,+b.dataset.i);
+  if(b.dataset.an)return animAct(b.dataset.an,+b.dataset.i);
   const li=b.closest('li[data-id]');if(!li)return;const o=byId(li.dataset.id);if(!o)return;const p=partOf(o);
   if(b.dataset.tw!==undefined){expanded.has(p.id)?expanded.delete(p.id):expanded.add(p.id);renderLeft();return}
   if(b.dataset.hide!==undefined){p.hidden=!p.hidden;o.visible=!p.hidden;if(p.hidden)sel=sel.filter(x=>x!==o);commit();afterSel();renderLeft();return}

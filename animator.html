@@ -163,6 +163,8 @@ body{overflow:auto}
     <a href="community.html">Community</a>
     <input id="title" aria-label="Animation title" maxlength="60">
     <button class="b" id="pub">Publish</button>
+    <button class="b go" id="toMap" hidden>Save to map</button>
+    <button class="b" id="closeMap" hidden>Close</button>
     <button class="b" id="undo" disabled>Undo</button>
     <button class="b" id="redo" disabled>Redo</button>
   </div>
@@ -232,6 +234,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const toast=t=>{$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>$('toast').classList.remove('on'),2400)};
 const store=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
 const read=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
+/* opened from the Map Builder's Animate tab: the map is the set and the animation is saved into the map */
+const EMBED=new URLSearchParams(location.search).get('embed')==='map',SAVE_KEY=EMBED?'mapAnimDraft':'animatorProject';
 if(!window.THREE||!THREE.OrbitControls||!THREE.TransformControls){$('msg').textContent='The 3D library could not load. Check your connection and reload.'}
 else{
 $('msg').remove();
@@ -302,7 +306,7 @@ const vec=(v,lim)=>Array.isArray(v)&&v.length===3&&v.every(x=>typeof x==='number
 function cleanProject(o){
   if(!o||typeof o!=='object'||!Array.isArray(o.cast)||!o.tracks)throw new Error('This is not an animation file.');
   const len=num(o.len,1,120,8),cast=[],tracks={};
-  for(const c of o.cast.slice(0,6)){const v=K.validate(c&&c.character);if(!v.ok)continue;const id=str(c.id,40).replace(/[^\w-]/g,'')||uid();if(cast.some(x=>x.id===id))continue;cast.push({id,character:v.character})}
+  for(const c of o.cast.slice(0,6)){const v=K.validate(c&&c.character);if(!v.ok)continue;const id=str(c.id,40).replace(/[^\w-]/g,'')||uid();if(cast.some(x=>x.id===id))continue;cast.push({id,character:v.character,...(typeof c.fromNpc==='string'&&/^[\w-]{1,24}$/.test(c.fromNpc)?{fromNpc:c.fromNpc}:{})})}
   const kt=k=>snap(num(k&&k.t,0,len,0)),ke=k=>EASES.includes(k&&k.e)?k.e:'Smooth';
   const tidy=list=>{list.sort((x,y)=>x.t-y.t);return list.filter((k,i)=>i===list.length-1||Math.abs(list[i+1].t-k.t)>.001)};
   for(const c of cast){const src=o.tracks[c.id];if(!src||typeof src!=='object')continue;tracks[c.id]={};
@@ -318,7 +322,7 @@ function cleanProject(o){
 /* ---------- history ---------- */
 let hist=[],fut=[],prevJSON='';
 function commit(){const now=JSON.stringify(P);if(now===prevJSON)return;hist.push(prevJSON);if(hist.length>100)hist.shift();fut=[];prevJSON=now;save();undoBtns()}
-function save(){if(!store('animatorProject',prevJSON)){const slim=JSON.parse(prevJSON);slim.cast.forEach(c=>c.character.topImg='');store('animatorProject',JSON.stringify(slim))}}
+function save(){if(!store(SAVE_KEY,prevJSON)){const slim=JSON.parse(prevJSON);slim.cast.forEach(c=>c.character.topImg='');store(SAVE_KEY,JSON.stringify(slim))}}
 function undoBtns(){$('undo').disabled=!hist.length;$('redo').disabled=!fut.length}
 function restore(json){P=JSON.parse(json);prevJSON=json;selKeys.clear();if(sel.a&&!castById(sel.a))sel={a:null,j:null};save();undoBtns();refresh(true)}
 $('undo').onclick=()=>{if(!hist.length)return;fut.push(prevJSON);restore(hist.pop())};
@@ -347,11 +351,12 @@ const helpers=[grid,camHelper,camBody];
 /* map */
 const {BUILD,sky,lin}=S.create(T);
 let setG=null,curSet='';
-const mk=MapKit.create(T);let curMap=null;
+const mk=MapKit.create(T);let curMap=null,curSkip='',hideHidden=EMBED;
 function applySet(){
-  if(curSet===P.set&&(P.set!=='Custom'||curMap===P.map))return;curSet=P.set;curMap=P.map;
+  const skip=P.cast.map(c=>c.fromNpc).filter(Boolean),sk=skip.join()+'|'+hideHidden;
+  if(curSet===P.set&&(P.set!=='Custom'||curMap===P.map&&curSkip===sk))return;curSet=P.set;curMap=P.map;curSkip=sk;
   if(setG){scene.remove(setG);mk.dispose(setG);setG.traverse(o=>{if(o.geometry&&!o.userData.part)o.geometry.dispose()})}
-  setG=new T.Group();const cfg=P.set==='Custom'&&P.map?mk.buildMap(P.map,setG):BUILD[P.set](setG);scene.add(setG);
+  setG=new T.Group();const cfg=P.set==='Custom'&&P.map?mk.buildMap(P.map,setG,{skip:new Set(skip),hideHidden}):BUILD[P.set](setG);scene.add(setG);
   if(cfg.sun)sun.position.set(...cfg.sun).setLength(12);else sun.position.set(4,8,5);
   scene.background=sky(...cfg.sky);scene.fog=cfg.fog?new T.Fog(lin(cfg.fog[0]),cfg.fog[1]*2,cfg.fog[2]*2):null;
   hemi.color.set(cfg.hemi[0]);hemi.groundColor.set(cfg.hemi[1]);hemi.intensity=cfg.hemi[2];sun.color.set(cfg.key[0]);sun.intensity=cfg.key[1];fill.color.set(cfg.fill[0]);fill.intensity=cfg.fill[1];
@@ -669,7 +674,24 @@ function poseHTML(){
   <input type="text" id="sayText" maxlength="120" placeholder="What do they say?" value="${esc(valueAt(id,'say'))}">
   <div class="acts"><button class="b" data-act="say">Say it</button><button class="b" data-act="hush">Stop talking here</button></div>`;
 }
+function mapNpcs(){
+  const out=[],walk=(list,parent)=>{for(const p of list){const m=new T.Matrix4().compose(new T.Vector3(...p.pos),new T.Quaternion().setFromEuler(new T.Euler(...p.rot)),new T.Vector3(1,1,1)).premultiply(parent);
+    if(p.children)walk(p.children,m);else if(p.shape==='NPC'&&p.char){const pos=new T.Vector3(),q=new T.Quaternion();m.decompose(pos,q,new T.Vector3());out.push({p,pos,yaw:new T.Euler().setFromQuaternion(q,'YXZ').y})}}};
+  if(P.map)walk(P.map.parts,new T.Matrix4());return out;
+}
+function addMapCast(){
+  const have=new Set(P.cast.map(c=>c.fromNpc));let added=0;
+  for(const n of mapNpcs()){if(have.has(n.p.id)||P.cast.length>=6)continue;const v=K.validate({...n.p.char,pose:'Stand'});if(!v.ok)continue;const id=uid();
+    P.cast.push({id,character:v.character,fromNpc:n.p.id});P.tracks[id]={};setKey(id,'pos',r4(n.pos.toArray()),0);setKey(id,'rot',r4([0,n.yaw,0]),0);added++}
+  syncActors();applySet();commit();if(added){sel={a:P.cast[P.cast.length-added].id,j:'root'};tlDirty=true;requestAnimationFrame(()=>focusSel())}renderPanel();toast(added?`Added ${added} character${added>1?'s':''} from the map`:'No more characters on the map to add');
+}
 function sceneHTML(){
+  if(EMBED){const n=mapNpcs().length;return`<h2>Map</h2><p class="note">You're animating on <b>${esc(P.map?P.map.title:'your map')}</b> from the Map Builder.</p>
+  <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:0 0 10px"><input type="checkbox" id="hideHid" ${hideHidden?'checked':''}> Hide what's hidden in the Map Builder (like a roof)</label>
+  ${n?`<div class="acts"><button class="b go" data-act="mapCast">Add the map's characters (${n})</button></div><p class="note">They start where you placed them on the map.</p>`:'<p class="note">Characters you place on the map (Insert → Game) can be added here.</p>'}
+  <h2>Characters</h2><ul class="cast">${P.cast.map((c,i)=>`<li><img alt="" data-i="${i}"><b>${esc(c.character.name||'Unnamed')}</b><button class="b" data-act="pick" data-id="${c.id}">Animate</button><button class="b" data-act="rmCast" data-id="${c.id}" aria-label="Remove ${esc(c.character.name)}">Remove</button></li>`).join('')}</ul>
+  <div class="acts"><button class="b" data-act="addCast">+ Add another character</button></div>
+  <h2>Length</h2><div class="row"><div class="lab"><span>Animation length</span><b id="lenV">${P.len} s</b></div><input type="range" id="lenR" min="2" max="60" step="1" value="${Math.round(P.len)}" aria-label="Animation length in seconds"></div>`}
   return`<h2>Map</h2><div class="sets" data-k="set">${Object.entries(S.SETS).map(([nm,x])=>`<button data-v="${esc(nm)}" aria-pressed="${nm===P.set}" ><i style="background:linear-gradient(${x.c[0]} 0 58%,${x.c[1]} 58%)"></i><b>${esc(nm)}</b><small>${esc(x.d)}</small></button>`).join('')}</div>
   <h2>Your maps</h2>${P.set==='Custom'&&P.map?`<p class="note">Using your map <b>${esc(P.map.title)}</b>. Pick a set above to go back.</p>`:''}<div id="mapList"></div>
   <h2>Characters</h2><ul class="cast">${P.cast.map((c,i)=>`<li><img alt="" data-i="${i}"><b>${esc(c.character.name||'Unnamed')}</b><button class="b" data-act="pick" data-id="${c.id}">Animate</button><button class="b" data-act="rmCast" data-id="${c.id}" aria-label="Remove ${esc(c.character.name)}">Remove</button></li>`).join('')}</ul>
@@ -685,6 +707,9 @@ function cameraHTML(){
   ${easeBox()}<p class="note">Tip: choose <b>Hold</b> on a camera keyframe and it jumps straight to the next one, like a cut in a film.</p>`;
 }
 function fileHTML(){
+  if(EMBED)return`<h2>Save</h2><p class="note">Press <b>Save to map</b> at the top to keep this animation in your map. It's included when you download the map file.</p>
+  <h2>Video</h2><p class="note">Plays the whole animation through the movie camera and saves it as a video.</p><div class="acts"><button class="b go" data-act="record">Record video</button></div>
+  <h2>Animation file</h2><div class="acts"><button class="b" data-act="saveFile">Download this animation</button></div>`;
   return`<h2>Video</h2><p class="note">Plays the whole animation through the movie camera and saves it as a video.</p><div class="acts"><button class="b go" data-act="record">Record video</button></div>
   <h2>Animation files</h2><div class="acts"><button class="b" data-act="saveFile">Save animation file</button><label class="file">Open animation file<input type="file" id="openFile" accept=".json,application/json"></label></div>
   <p class="note">Your work also saves itself in this browser.</p>
@@ -695,7 +720,7 @@ function fileHTML(){
 function renderPanel(){
   const ed=$('ed'),y=ed.parentElement.scrollTop;
   ed.innerHTML=tab==='Pose'?poseHTML():tab==='Scene'?sceneHTML():tab==='Camera'?cameraHTML():fileHTML();
-  if(tab==='Scene')MapSources.render($('mapList'),m=>{P.set='Custom';P.map=m;applySet();commit();renderPanel();toast(`Using your map "${m.title}"`)});
+  if(tab==='Scene'&&!EMBED)MapSources.render($('mapList'),m=>{P.set='Custom';P.map=m;applySet();commit();renderPanel();toast(`Using your map "${m.title}"`)});
   ed.parentElement.scrollTop=y;paintThumbs(ed,P.cast.map(c=>c.character));slidersDirty=false;hintNow();
 }
 function updateSliders(){
@@ -710,6 +735,7 @@ ed.addEventListener('input',e=>{
 });
 ed.addEventListener('change',e=>{
   if(e.target.closest('[data-ax]')){commit();renderPanel()}
+  if(e.target.id==='hideHid'){hideHidden=e.target.checked;applySet();return}
   if(e.target.id==='lenR'){const L=+e.target.value;let cut=0;const keep=list=>list.filter(k=>k.t<=L+1e-6||(cut++,false));for(const g of Object.values(P.tracks))for(const j of ROWS)if(g[j])g[j]=keep(g[j]);P.cam=keep(P.cam);
     P.len=L;setTime(Math.min(cur,L));selKeys.clear();tlDirty=true;commit();if(cut)toast(`Removed ${cut} keyframe${cut>1?'s':''} after the new end`)}
   if(e.target.id==='openFile'&&e.target.files[0])e.target.files[0].text().then(x=>{try{P=cleanProject(JSON.parse(x));ShareUI.detach();after();toast('Animation opened')}catch(err){toast(`Can't open that file: ${err.message.startsWith('This')?err.message:'it is not an animation file.'}`)}});
@@ -728,7 +754,7 @@ ed.addEventListener('click',e=>{
   const a=b.dataset.act;if(!a)return;
   if(playing&&!['record'].includes(a))stop();
   if(a==='toScene'){tab='Scene';renderTabs();renderPanel()}
-  if(a==='pick')select(b.dataset.id,'root');
+  if(a==='pick'){select(b.dataset.id,'root');tab='Pose';renderTabs();renderPanel()}
   if(a==='key')addKeyHere();
   if(a==='reset'){const tj=trackFor();setKey(sel.a,tj,tj==='pos'?[0,0,0]:REST[tj]||[0,0,0]);commit();renderPanel()}
   if(a==='delHere'){const k=keyAt(sel.a,trackFor());if(k){selKeys.clear();selKeys.add(k);deleteKeys()}}
@@ -739,7 +765,8 @@ ed.addEventListener('click',e=>{
   if(a==='say'){sayThis(sel.a,$('sayText').value);commit();renderPanel()}
   if(a==='hush'){setKey(sel.a,'say','');commit();renderPanel()}
   if(a==='addCast')openPicker();
-  if(a==='rmCast'){const id=b.dataset.id;P.cast=P.cast.filter(c=>c.id!==id);delete P.tracks[id];if(sel.a===id)sel={a:null,j:null};selKeys.clear();syncActors();tlDirty=true;commit();renderPanel()}
+  if(a==='mapCast')addMapCast();
+  if(a==='rmCast'){const id=b.dataset.id;P.cast=P.cast.filter(c=>c.id!==id);delete P.tracks[id];if(sel.a===id)sel={a:null,j:null};selKeys.clear();syncActors();applySet();tlDirty=true;commit();renderPanel()}
   if(a==='camKey')addCamKey();
   if(a==='camView'){setView(!camView);renderPanel()}
   if(a==='camGo'){const k=P.cam[+b.dataset.i];setTime(k.t);viewFromCamKey(k);renderPanel()}
@@ -874,11 +901,29 @@ function example(){
 
 /* ---------- start ---------- */
 thumbOf=K.thumbnailer(T);
-let start=null;try{const saved=read('animatorProject');if(saved)start=cleanProject(saved)}catch(e){}
-P=start||example();prevJSON=JSON.stringify(P);
+let start=null,animId=null,savedJSON='';
+if(EMBED){
+  let map=null;try{map=MapKit.clean(read('mapBuilderMap'))}catch(e){}
+  const edit=read('mapAnimEdit')||{};animId=typeof edit.id==='string'?edit.id:'an'+Date.now().toString(36);
+  const base=edit.project&&typeof edit.project==='object'?{...edit.project}:{v:1,title:'Cutscene',len:8,cast:[],tracks:{},cam:[]};
+  if(map){base.set='Custom';base.map=map}
+  try{start=cleanProject(base)}catch(e){}
+  start=start||{v:1,title:'Cutscene',set:map?'Custom':'Studio',...(map?{map}:{}),len:8,cast:[],tracks:{},cam:[]};
+  document.querySelectorAll('.bar a').forEach(a=>a.hidden=true);$('pub').hidden=true;$('toMap').hidden=false;$('closeMap').hidden=false;
+}else{try{const saved=read('animatorProject');if(saved)start=cleanProject(saved)}catch(e){}}
+P=start||example();prevJSON=JSON.stringify(P);savedJSON=prevJSON;
+if(EMBED&&P.cast.length)setTimeout(()=>{sel={a:P.cast[0].id,j:'root'};tlDirty=true;focusSel();renderPanel()},300);
+const toParent=msg=>{if(window.parent!==window)window.parent.postMessage({type:'mapAnim',...msg},location.origin)};
+$('toMap').onclick=()=>{
+  const project=JSON.parse(JSON.stringify(P));delete project.map;
+  if(window.parent!==window)toParent({action:'save',id:animId,project});
+  else{try{const m=MapKit.clean(read('mapBuilderMap'));const i=m.animations.findIndex(a=>a.id===animId),e={id:animId,title:P.title,project};if(i>=0)m.animations[i]=e;else m.animations.push(e);store('mapBuilderMap',JSON.stringify(m))}catch(err){return toast('Could not save into the map')}}
+  savedJSON=JSON.stringify(P);toast('Saved to the map');
+};
+$('closeMap').onclick=()=>{if(JSON.stringify(P)!==savedJSON&&!confirm('Close without saving the latest changes to the map?'))return;if(window.parent!==window)toParent({action:'close'});else location.href='mapbuilder.html'};
 refresh(true);fit();setTime(0);
 if(!read('animatorHelpDone'))$('helpCard').classList.add('on');
-ShareUI.init({type:'animation',noun:'animation',button:$('pub'),getTitle:()=>P.title,
+if(!EMBED)ShareUI.init({type:'animation',noun:'animation',button:$('pub'),getTitle:()=>P.title,
   getData:()=>({...P,cast:P.cast.map(c=>({...c,character:K.validate(c.character,{share:true}).character||{...c.character,topImg:''}}))}),
   getThumb:()=>{const was=camView;camView=true;placeShotCam(cur);applyActors(cur,0);draw();const c=document.createElement('canvas'),dpr=ren.getPixelRatio();c.width=box.w*dpr;c.height=box.h*dpr;
     c.getContext('2d').drawImage(ren.domElement,box.x*dpr,box.y*dpr,box.w*dpr,box.h*dpr,0,0,c.width,c.height);camView=was;draw();return ShareUI.thumb(c,320,180)},

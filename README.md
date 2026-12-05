@@ -81,7 +81,15 @@ A simple building tool in the style of Roblox Studio:
 - **Parts:** block, ramp, corner ramp, cylinder, ball, cone, ring, sign (with text), light and spawn point.
 - **Materials:** 23 drawn textures: plastic, smooth, wood, planks, brick, concrete, cobblestone, slate, marble, granite, grass, sand, dirt, tiles, roof shingles, fabric, metal, diamond plate, glass, ice, water, neon and grid. Any part can have any colour, and can be made see-through.
 - **Models:** trees, pine trees, bushes, rocks, flowers, a house, a tower, stairs, a bridge, a fence, a road, a pool, a bench, a table, a chair, a lamp post and a car. Obby pieces too: platform, kill brick, jump pad, speed pad, checkpoint, finish and spinner.
-- **Templates:** Baseplate, Grass field, Obby, Small town, Mission and Empty sky.
+- **Templates:** Baseplate, Grass field, Obby, Small town, Furnished house, Mission and Empty sky.
+- **Furnished house:** a model with a living room, kitchen, bedroom and bathroom.
+  - Its walls have real doorways and glass windows, and each room has its own lights.
+  - Every room is its own group in the Explorer, with the floors, walls and roof as separate groups. Hide the **Roof** to work inside.
+  - All the furniture is also in Insert → **Interior**: sofa, armchair, coffee table, rug, floor lamp, TV, bookshelf, plant, painting, kitchen counter, wall cabinet, stove, kitchen sink, fridge, dining table, bed, nightstand, wardrobe, bathtub, toilet, bathroom sink and an open door.
+- **Animate tab:** opens the Animator on top of the builder, with your map as the set.
+  - **Add the map's characters** brings in the characters you placed, starting where they stand.
+  - Anything you hid in the builder (like the roof) stays hidden while animating, unless you untick that.
+  - **Save to map** keeps the animation inside the map, so a downloaded map file includes its animations under `animations`. Each entry's `project` has the cast, keyframe tracks and camera keyframes. A cast member that came from the map has `fromNpc` set to that character's part id.
 - **Tools:**
   - Select, Move, Resize and Rotate handles, with grid snap (0.25 to 2 m), turn snap (15°, 45° or 90°) and local or world directions
   - drag parts along surfaces
