@@ -52,7 +52,8 @@
     const s = o && typeof o === 'object' ? o : {};
     const steps = (Array.isArray(s.steps) ? s.steps : []).slice(0, 40).map(t => {
       t = t && typeof t === 'object' ? t : {};
-      return { goal: str(t.goal, 90).trim(), done: STEP_DONE.includes(t.done) ? t.done : 'None', target: str(t.target, 24).replace(/[^\w-]/g, ''), secs: +num(t.secs, 1, 300, 5).toFixed(1),
+      const cut = str(t.cutscene, 24).replace(/[^\w-]/g, '');
+      return { ...(cut ? { cutscene: cut } : {}), goal: str(t.goal, 90).trim(), done: STEP_DONE.includes(t.done) ? t.done : 'None', target: str(t.target, 24).replace(/[^\w-]/g, ''), secs: +num(t.secs, 1, 300, 5).toFixed(1),
         say: (Array.isArray(t.say) ? t.say : []).slice(0, 12).map(l => ({ who: str(l && l.who, 30).trim(), text: str(l && l.text, 180).trim() })).filter(l => l.text) };
     });
     return { steps, end: str(s.end, 160).trim() };

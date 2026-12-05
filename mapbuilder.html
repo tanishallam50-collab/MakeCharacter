@@ -180,6 +180,7 @@ body{overflow:auto}
 <script src="js/firebase-config.js"></script>
 <script type="module" src="js/cloud.js"></script>
 <script src="js/share-ui.js"></script>
+<script src="js/kitzip.js"></script>
 <script>
 {
 const MK=window.MapKit,K=window.CharacterKit;
@@ -427,6 +428,7 @@ function storyHTML(){
   ${story.steps.map((st,i)=>{return`<div style="border:1px solid var(--line);border-radius:3px;padding:8px;margin-bottom:8px">
     <div style="display:flex;align-items:center;gap:4px;margin-bottom:6px"><b style="flex:1">Step ${i+1}</b><button class="b" data-sa="up" data-i="${i}" aria-label="Move step ${i+1} up" ${i?'':'disabled'}>Up</button><button class="b" data-sa="down" data-i="${i}" aria-label="Move step ${i+1} down" ${i<story.steps.length-1?'':'disabled'}>Down</button><button class="b" data-sa="del" data-i="${i}" aria-label="Delete step ${i+1}">Delete</button></div>
     <div style="font-size:12.5px;color:var(--soft);margin-bottom:3px">Dialogue first, one line each, like <i>Mara: Hello!</i></div><textarea data-st="say" data-i="${i}" rows="3" style="width:100%;font:13px var(--font);border:1px solid var(--line);border-radius:3px;padding:6px;background:var(--bg);color:var(--ink)">${esc(st.say.map(l=>(l.who?l.who+': ':'')+l.text).join('\n'))}</textarea>
+    <div class="lab" style="margin-top:6px">Play a cutscene first (from the Animate tab)</div><select data-st="cutscene" data-i="${i}" style="width:100%"><option value="">No cutscene</option>${animations.map(a=>`<option value="${esc(a.id)}" ${a.id===st.cutscene?'selected':''}>${esc(a.title)}</option>`).join('')}</select>
     <div class="lab" style="margin-top:6px">Goal shown on screen</div><input type="text" data-st="goal" data-i="${i}" maxlength="90" value="${esc(st.goal)}" placeholder="e.g. Find the key" style="width:100%">
     <div class="lab" style="margin-top:6px">Done when</div><select data-st="done" data-i="${i}" style="width:100%">${MK.STEP_DONE.map(d=>`<option value="${d}" ${d===st.done?'selected':''}>${DONE_LABEL[d]}</option>`).join('')}</select>
     <div style="margin-top:6px">${targets(st,i)}</div><p class="note">${esc(MK.STEP_HELP[st.done])}</p></div>`}).join('')}
@@ -474,7 +476,7 @@ $('lpane').addEventListener('change',e=>{
   if(k==='end')story.end=t.value;
   else if(st){if(k==='say')st.say=t.value.split('\n').map(l=>{const m=l.match(/^\s*([^:]{1,30}):\s*(.+)$/);return m?{who:m[1].trim(),text:m[2].trim()}:{who:'',text:l.trim()}}).filter(l=>l.text);
     else if(k==='done'){st.done=t.value;st.target=t.value==='Defeat'?'all':t.value==='Drive'||t.value==='Collect'?'any':''}
-    else if(k==='secs')st.secs=+t.value;else st[k]=t.value}
+    else if(k==='secs')st.secs=+t.value;else if(k==='cutscene'){if(t.value)st.cutscene=t.value;else delete st.cutscene}else st[k]=t.value}
   story=MK.cleanStory(story);commit();if(k==='done')renderLeft();
 });
 function renderLeft(){
@@ -688,6 +690,7 @@ addEventListener('blur',()=>keys.clear());
 function playChoices(){
   const out=[];const cur=read('charStudio2');if(cur&&K.validate(cur).ok)out.push({label:`${K.validate(cur).character.name} (in the Studio now)`,c:K.validate(cur).character});
   (read('charStudioSaves')||[]).forEach(s=>{const v=K.validate(s);if(v.ok)out.push({label:v.character.name+' (saved)',c:v.character})});
+  if(window.KitBridge)for(const c of KitBridge.characters){const v=K.validate(c.character);if(v.ok)out.unshift({label:`${v.character.name} (project)`,c:v.character})}
   K.PRESETS.forEach(p=>out.push({label:p.s.name+' (sample)',c:p.s}));return out;
 }
 const playIdx=()=>Math.min(+(read('mapPlayAs')||0),playChoices().length-1);
@@ -704,13 +707,15 @@ function fileHTML(){
   const list=saves();
   return`<header><h2>Map files</h2><button class="b" data-fx="close">Close</button></header>
   <h3>Start a new map</h3><div class="temps">${Object.entries(MK.TEMPLATES).map(([n,t])=>`<button data-temp="${esc(n)}"><b>${esc(n)}</b><small>${esc(t.d)}</small></button>`).join('')}</div>
+  ${window.KitBridge?`<h3>Project maps (assets/maps)</h3><div class="acts"><button class="b main" data-fx="saveKit">Save "${esc(title)}" to the project</button></div><div id="kitMaps"><p class="note">Loading…</p></div>`:''}
   <h3>My maps (in this browser)</h3><div class="acts"><button class="b main" data-fx="saveMine">Save "${esc(title)}" here</button></div>
   ${list.length?`<ul class="list">${list.map((m,i)=>`<li><span>${esc(m.title||'Map')} · ${MK.count(m.parts||[])} parts</span><button class="b" data-open="${i}">Open</button><button class="b" data-rm="${i}">Delete</button></li>`).join('')}</ul>`:'<p class="note">Nothing saved yet.</p>'}
-  <h3>Files</h3><div class="acts"><button class="b" data-fx="download">Download map file</button><label class="file">Open map file<input type="file" id="openMap" accept=".json,application/json"></label></div>
-  <p class="note">Maps can also be used as the set in the <a href="animator.html">Animator</a> and the <a href="cutscene.html">Storyboard editor</a>: pick "Your maps" on their map tab.</p>
+  <h3>Files</h3><div class="acts"><button class="b" data-fx="download">Download map file</button><button class="b" data-gamekit>Download the Game Kit (for VS Code)</button><label class="file">Open map file<input type="file" id="openMap" accept=".json,application/json"></label></div>
+  <p class="note">Maps can also be used as the set in the <a href="animator.html">Animator</a><span data-site-only> and the <a href="cutscene.html">Storyboard editor</a></span>: pick "Your maps" on their map tab.</p>
   <h3>Keyboard</h3><div class="keys"><kbd>1 2 3 4</kbd><span>Select, Move, Resize, Rotate</span><kbd>W A S D</kbd><span>Fly (Q down, E up, Shift faster)</span><kbd>Right-drag</kbd><span>Look around</span><kbd>F</kbd><span>Fly to the selection</span><kbd>R / T</kbd><span>Turn 90° / tip over</span><kbd>Ctrl+D</kbd><span>Duplicate</span><kbd>Ctrl+C / V</kbd><span>Copy / paste</span><kbd>Ctrl+G / U</kbd><span>Group / ungroup</span><kbd>Delete</kbd><span>Delete</span><kbd>Ctrl+Z / Y</kbd><span>Undo / redo</span><kbd>Click again</kbd><span>Pick a smaller piece inside a model (room, furniture, single part)</span><kbd>Alt-click</kbd><span>Pick the single part straight away</span><kbd>F5</kbd><span>Play the map as a game</span></div>`;
 }
-function openFiles(){$('fileSheet').innerHTML=fileHTML();$('fileBox').classList.add('on');$('fileSheet').querySelector('button').focus()}
+function openFiles(){$('fileSheet').innerHTML=fileHTML();$('fileBox').classList.add('on');$('fileSheet').querySelector('button').focus();
+  if(window.KitBridge)KitBridge.list().then(a=>{const el=$('kitMaps');if(!el)return;el.innerHTML=(a.maps||[]).length?`<ul class="list">${a.maps.map(m=>`<li><span>${esc(m.title||m.name)} <small style="color:var(--soft)">${esc(m.name)}.json</small></span><button class="b" data-kopen="${esc(m.name)}">Open</button></li>`).join('')}</ul>`:'<p class="note">No maps in assets/maps yet.</p>'}).catch(e=>{const el=$('kitMaps');if(el)el.innerHTML=`<p class="note">${esc(e.message)}</p>`})}
 $('fileBtn').onclick=openFiles;
 function useMap(m,msg){ShareUI.detach();loadMap(MK.clean(m));commit();$('fileBox').classList.remove('on');lookAt(V(0,0,0),34);toast(msg)}
 $('fileBox').addEventListener('click',e=>{
@@ -720,6 +725,8 @@ $('fileBox').addEventListener('click',e=>{
   if(b.dataset.fx==='saveMine'){const l=saves().filter(m=>m.title!==title);l.unshift(toMap());if(!store('mapBuilderSaves',JSON.stringify(l.slice(0,20))))return toast('This browser has no room left');openFiles();toast('Saved in this browser')}
   if(b.dataset.open!==undefined){const m=saves()[+b.dataset.open];if(m)useMap(m,`Opened ${m.title}`)}
   if(b.dataset.rm!==undefined){const l=saves();l.splice(+b.dataset.rm,1);store('mapBuilderSaves',JSON.stringify(l));openFiles()}
+  if(b.dataset.fx==='saveKit'){KitBridge.save('maps',title,toMap()).then(r=>{toast(`Saved assets/maps/${r.name}.json`);openFiles()},err=>toast(err.message))}
+  if(b.dataset.kopen){KitBridge.load('maps',b.dataset.kopen).then(m=>useMap(m,'Opened from the project'),err=>toast(err.message))}
   if(b.dataset.fx==='download')saveFile(`${slug()}.map.json`,new Blob([JSON.stringify(toMap())],{type:'application/json'}));
 });
 $('fileBox').addEventListener('change',e=>{if(e.target.id!=='openMap'||!e.target.files[0])return;e.target.files[0].text().then(x=>{try{useMap(JSON.parse(x),'Map opened')}catch(err){toast("That file isn't a map made here")}})});

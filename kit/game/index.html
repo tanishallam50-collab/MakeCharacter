@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game</title>
+<style>
+/* The game page: a full-window canvas with a quiet heads-up display. Change the look here. */
+:root{--font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#000;color:#fff;font:15px/1.4 var(--font);overflow:hidden}
+#view{position:fixed;inset:0}
+#view canvas{display:block;width:100%;height:100%}
+.panel{position:fixed;background:rgba(0,0,0,.55);border-radius:3px;padding:7px 11px;pointer-events:none}
+#goal{left:14px;top:14px;max-width:min(420px,60vw);display:none}
+#goal small{display:block;font-size:11.5px;color:#cfcfcf;text-transform:uppercase;letter-spacing:.04em}
+#counts{right:14px;top:14px;display:none;font-weight:600;font-variant-numeric:tabular-nums}
+#hp{left:14px;bottom:14px;width:230px}
+#hp .bar{height:10px;background:rgba(255,255,255,.2);border-radius:2px;overflow:hidden;margin-top:4px}
+#hp .bar i{display:block;height:100%;background:#fff;width:100%;transition:width .15s}
+#hp.low .bar i{background:#ff5a4a}
+#wpn{right:14px;bottom:14px;text-align:right;min-width:150px}
+#wpn b{font-size:20px;font-variant-numeric:tabular-nums}
+#speed{right:14px;bottom:14px;text-align:right;display:none}
+#speed b{font-size:26px;font-variant-numeric:tabular-nums}
+#cross{position:fixed;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;pointer-events:none;display:none;transition:transform .1s}
+#cross::before,#cross::after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}
+#cross::before{left:8px;top:0;width:2px;height:18px}#cross::after{top:8px;left:0;height:2px;width:18px}
+#cross.aim{transform:scale(.7)}
+#cross.hit::before,#cross.hit::after{background:#ff5a4a}
+#cross.head::before,#cross.head::after{background:#ffd23f}
+#dmgDir{position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .3s}
+#dmgDir::before{content:"";position:absolute;left:-14px;top:-150px;border:14px solid transparent;border-bottom:22px solid rgba(255,70,50,.85)}
+#prompt{left:50%;bottom:90px;transform:translateX(-50%);display:none;white-space:nowrap}
+#prompt kbd{display:inline-block;border:1px solid #fff;border-radius:3px;padding:0 6px;margin-right:6px;font:600 13px var(--font)}
+#dlg{left:50%;bottom:24px;transform:translateX(-50%);width:min(680px,calc(100% - 28px));display:none;padding:12px 16px;background:rgba(0,0,0,.75);pointer-events:auto;cursor:pointer}
+#dlg b{display:block;font-size:13px;color:#ffd48a;margin-bottom:2px}
+#dlg p{margin:0;font-size:17px}
+#dlg small{display:block;margin-top:6px;color:#bdbdbd;font-size:12px}
+#sub{position:fixed;left:50%;bottom:calc(12vh + 14px);transform:translateX(-50%);max-width:min(760px,90vw);text-align:center;font-size:18px;text-shadow:0 1px 3px #000;display:none;z-index:3}
+#sub b{color:#ffd48a}
+.bars{position:fixed;left:0;right:0;height:0;background:#000;transition:height .4s;z-index:2;pointer-events:none}
+#barT{top:0}#barB{bottom:0}
+body.cine #barT,body.cine #barB{height:12vh}
+body.cine .panel:not(#sub){visibility:hidden}
+#skip{position:fixed;right:16px;bottom:calc(12vh + 12px);font-size:12.5px;color:#cfcfcf;display:none;z-index:3}
+body.cine #skip{display:block}
+#marker{position:fixed;transform:translate(-50%,-100%);pointer-events:none;display:none;text-align:center;font:600 12px var(--font);text-shadow:0 1px 2px #000}
+#marker i{display:block;width:14px;height:14px;margin:0 auto 2px;border:2px solid #ffd23f;transform:rotate(45deg);background:rgba(255,210,63,.35)}
+#bubs .bub{position:fixed;transform:translate(-50%,-100%);background:#fff;color:#141414;border-radius:3px;padding:5px 9px;font:600 13px var(--font);pointer-events:none;white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+#vign{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 120px rgba(220,30,20,0);transition:box-shadow .3s}
+.over{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
+.over.on{display:flex}
+.card{background:#fff;color:#141414;border-radius:4px;padding:18px 22px;width:min(540px,100%);max-height:92svh;overflow-y:auto}
+.card h1{font:600 22px/1.25 var(--font);margin:0 0 4px}
+.card p{margin:0 0 10px}
+.soft{color:#5f5f5f;font-size:13.5px}
+.err{color:#b3261e;font-size:13.5px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13.5px;margin:10px 0 14px}
+.keys kbd{font:600 12px var(--font);border:1px solid #ccc;border-bottom-width:2px;border-radius:3px;padding:0 5px;background:#f2f2f2;white-space:nowrap}
+.field{display:grid;gap:4px;margin:0 0 10px;font-size:13px;color:#5f5f5f}
+.field select,.field input[type=range]{width:100%}
+select{font:14.5px var(--font);min-height:36px;border:1px solid #ccc;border-radius:3px;padding:0 8px;background:#fff;color:#141414}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+button,.btn{font:500 14.5px var(--font);min-height:38px;padding:0 14px;border-radius:3px;border:1px solid #ccc;background:#fff;color:#141414;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.main{background:#141414;color:#fff;border-color:#141414}
+button:focus-visible,.btn:focus-visible,select:focus-visible{outline:2px solid #d9411e;outline-offset:2px}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:7px 14px;border-radius:3px;opacity:0;transition:opacity .2s;pointer-events:none;font-weight:600;z-index:4}
+#toast.on{opacity:1}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-weight:600}
+@media(prefers-reduced-motion:reduce){#toast,#vign,#hp .bar i,.bars{transition:none}}
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="load">Loading…</div>
+<div class="bars" id="barT"></div><div class="bars" id="barB"></div>
+<div id="sub"></div><div id="skip">Space to skip</div>
+<div class="panel" id="goal" role="status"><small>Goal</small><span id="goalT"></span></div>
+<div class="panel" id="counts"></div>
+<div class="panel" id="hp" hidden>Health <span id="hpN">100</span><div class="bar"><i id="hpBar"></i></div></div>
+<div class="panel" id="wpn" hidden><span id="wpnN">Unarmed</span><br><b id="ammo"></b></div>
+<div class="panel" id="speed"><span>km/h</span><br><b id="kmh">0</b></div>
+<div id="cross"></div><div id="dmgDir"></div>
+<div class="panel" id="prompt"></div>
+<div class="panel" id="dlg" role="dialog" aria-live="polite"><b id="dlgWho"></b><p id="dlgText"></p><small>Press E, Space or click to continue</small></div>
+<div id="marker"><i></i><span id="markerD"></span></div>
+<div id="bubs"></div>
+<div id="vign"></div>
+<div id="toast" role="status"></div>
+<div class="over" id="menu"><div class="card">
+  <h1 id="mTitle">Play</h1><p id="mIntro" class="soft"></p>
+  <label class="field">Map<select id="mMap"></select></label>
+  <label class="field">Play as<select id="mChar"></select></label>
+  <div class="keys"><kbd>W A S D</kbd><span>Move (Shift to run)</span><kbd>Mouse</kbd><span>Look and aim (right button: aim down sights)</span><kbd>Space</kbd><span>Jump</span><kbd>E</kbd><span>Talk, get in or out of a car</span><kbd>Click</kbd><span>Shoot</span><kbd>R</kbd><span>Reload</span><kbd>1 2 3 / Q / wheel</kbd><span>Switch weapon (X puts it away)</span><kbd>In a car</kbd><span>W A S D to drive, Space handbrake, R flip back, H horn</span><kbd>Esc / P</kbd><span>Pause</span><kbd>M</kbd><span>Sound on or off</span><kbd>Gamepad</kbd><span>Sticks, A jump, X talk, RT shoot, LT aim</span></div>
+  <p class="err" id="mErr"></p>
+  <div class="acts"><button class="main" id="mPlay">New game</button><button id="mContinue" hidden>Continue</button><a class="btn" href="../index.html">Kit home</a></div></div></div>
+<div class="over" id="pause"><div class="card"><h1>Paused</h1><p class="soft" id="pGoal"></p>
+  <label class="field">Mouse sensitivity<input type="range" id="sSens" min=".8" max="6" step=".1"></label>
+  <label class="field">Field of view<input type="range" id="sFov" min="50" max="90" step="1"></label>
+  <label class="field">Volume<input type="range" id="sVol" min="0" max="1" step=".05"></label>
+  <label class="field" style="display:flex;gap:8px;align-items:center;color:#141414"><input type="checkbox" id="sInv"> Invert looking up and down</label>
+  <div class="acts"><button class="main" id="resume">Resume</button><button id="restart">Start again</button><a class="btn" href="../mapbuilder.html">Map Builder</a></div></div></div>
+<div class="over" id="ko"><div class="card"><h1>Knocked out</h1><p class="soft">Back to the last checkpoint in a moment…</p></div></div>
+<div class="over" id="done"><div class="card"><h1 id="dTitle">Mission complete</h1><p id="dText"></p><p class="soft" id="dStats"></p><div class="acts"><button class="main" id="again">Play again</button><a class="btn" href="../index.html">Kit home</a></div></div></div>
+<script src="../vendor/three.min.js"></script>
+<script src="../js/character.js"></script>
+<script src="../js/mapkit.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

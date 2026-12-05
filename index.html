@@ -145,6 +145,7 @@ body{overflow:auto}
 <script src="js/firebase-config.js"></script>
 <script type="module" src="js/cloud.js"></script>
 <script src="js/share-ui.js"></script>
+<script src="js/kitzip.js"></script>
 <script>
 {
 /* ---------- data ---------- */
@@ -208,11 +209,13 @@ function paintGallery(){
 function savesHTML(){
   let list=[];try{list=JSON.parse(localStorage.getItem('charStudioSaves')||'[]')}catch(e){}
   return`<h2>Start from a sample</h2><div class="presets">${PRESETS.map((p,i)=>`<button type="button" data-p="${i}">${p.label}</button>`).join('')}</div>
+  ${window.KitBridge?`<h2>Project characters (assets/characters)</h2><div class="file"><button type="button" class="btn go" id="kitSave">Save ${esc(st.name||'this character')} to the project</button></div><div id="kitChars" style="margin-top:8px"><p class="note">Loading…</p></div>`:''}
   <h2>My characters</h2><button type="button" class="btn" id="saveNow">Save current character</button>
   ${list.length?`<ul class="saves">${list.map((s,i)=>`<li><span>${esc(s.name||'Unnamed')}</span><button class="btn" data-load="${i}">Load</button><button class="btn" data-del="${i}" aria-label="Delete ${esc(s.name)}">Delete</button></li>`).join('')}</ul>`:`<p class="note">Nothing saved yet. Saved characters stay in this browser.</p>`}
   <h2>Publish</h2><p class="note">Put this character on the website. You choose whether it's private, or whether others can view, remix or edit it.</p>
   <div class="file"><button type="button" class="btn" id="pubNow">Publish…</button><a class="btn" href="community.html">Community page</a></div>
   <div id="gal">${galleryHTML()}</div>
+  <div data-gamekit-section><h2>Make a game</h2><p class="note">Download the Game Kit to build your own game in VS Code with your characters, maps and animations.</p><div class="file"><button type="button" class="btn" data-gamekit>Download the Game Kit</button></div></div>
   <h2>Share as text</h2><p class="note">Copy puts the character sheet on your clipboard. Paste one here to load it.</p>
   <textarea id="imp" aria-label="Character sheet text" placeholder='{"name":"…"}'></textarea>
   <div class="file" style="margin-top:8px"><button type="button" class="btn" id="impGo">Load from text</button><label>Open character file<input type="file" id="impFile" accept=".json,application/json"></label></div>`;
@@ -221,6 +224,7 @@ function render(){
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));
   $('ctl').innerHTML=tab==='Saved'?savesHTML():UI[tab].map(ctl).join('');
   if(tab==='Saved'){if(!gallery&&!galErr)loadGallery();else paintGallery()}
+  if(tab==='Saved'&&window.KitBridge)KitBridge.list().then(a=>{const el=$('kitChars');if(!el)return;el.innerHTML=(a.characters||[]).length?`<ul class="saves">${a.characters.map(c=>`<li><span>${esc(c.title||c.name)}</span><button class="btn" data-kload="${esc(c.name)}">Load</button></li>`).join('')}</ul>`:'<p class="note">No characters in assets/characters yet.</p>'}).catch(e=>{const el=$('kitChars');if(el)el.innerHTML=`<p class="note">${esc(e.message)}</p>`});
   sync();
 }
 function sync(){
@@ -258,6 +262,8 @@ $('ctl').addEventListener('click',e=>{
     if(t.dataset.load!==undefined){load(list[t.dataset.load]);toast('Loaded')}else{list.splice(+t.dataset.del,1);store('charStudioSaves',JSON.stringify(list));render()}return}
   if(t.dataset.gal!==undefined&&gallery){load(gallery[t.dataset.gal].character);toast(`Loaded ${gallery[t.dataset.gal].character.name}`);return}
   if(t.id==='pubNow'){ShareUI.open();return}
+  if(t.id==='kitSave'){const v=CharacterKit.validate(st);if(!v.ok)return toast(v.errors[0]);KitBridge.save('characters',st.name||'character',v.character).then(r=>{toast(`Saved assets/characters/${r.name}.json`);render()},err=>toast(err.message));return}
+  if(t.dataset.kload){KitBridge.load('characters',t.dataset.kload).then(c=>{const v=CharacterKit.validate(c);if(!v.ok)return toast('That file is not a character');load(v.character);toast(`Loaded ${v.character.name}`)},err=>toast(err.message));return}
   if(t.id==='impGo'){try{const o=JSON.parse($('imp').value);if(!o||typeof o!=='object')throw 0;load(o);toast('Character loaded')}catch(x){toast('That text is not a character sheet')}return}
   if(t.id==='clearImg'){st.topImg='';if(st.topPat==='My image')st.topPat='Plain';rebuild();commit();return}
   const b=t.closest('button[data-v]');if(!b)return;

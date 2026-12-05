@@ -12,6 +12,7 @@
     const cur = safe(read('mapBuilderMap'));
     if (cur) out.push({ group: 'In the Map Builder now', title: cur.title, note: MapKit.count(cur.parts) + ' parts', map: cur });
     for (const m of (Array.isArray(read('mapBuilderSaves')) ? read('mapBuilderSaves') : [])) { const c = safe(m); if (c) out.push({ group: 'Saved in this browser', title: c.title, note: MapKit.count(c.parts) + ' parts', map: c }); }
+    if (window.KitBridge) { const all = await KitBridge.list().catch(() => ({})); for (const m of all.maps || []) out.push({ group: 'Project maps (assets/maps)', title: m.title || m.name, note: m.name + '.json', kit: m.name }); }
     const cloud = await (window.cloudReady || Promise.resolve(null)).catch(() => null);
     if (cloud) {
       const me = cloud.user();
@@ -24,6 +25,7 @@
   }
   async function load(item) {
     if (item.map) return item.map;
+    if (item.kit) return MapKit.clean(await KitBridge.load('maps', item.kit));
     const w = await window.Cloud.open(item.work.id);
     return MapKit.clean(w.data);
   }

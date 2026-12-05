@@ -6,6 +6,7 @@ Browser tools that share the same characters:
 - **Map Builder** (`mapbuilder.html`): build 3D maps from parts and models, and write a story for them.
 - **Game** (`game.html`): play a map with driving, weapons, characters and the story.
 - **Community** (`community.html`): browse what people have published.
+- **Game Kit** (download button on the Community page, the Map Builder's File dialog, the Studio's Saved tab and the Animator's File tab): a zip for making your own game in VS Code. See [Game Kit](#game-kit).
 - **Animator** (`animator.html`): a keyframe animation editor. Pose each joint, keyframe it on a timeline, and the characters move smoothly from keyframe to keyframe.
 - **Storyboard editor** (`cutscene.html`): the simple way to make a movie from ready-made shots.
 
@@ -127,7 +128,23 @@ Press **Play** in the Map Builder, or **Play** on a map on the community page, a
   When the last step is done, the game shows your ending message, your time and your accuracy.
 - **In the Map Builder:** Insert has a **Game** section with friendly characters, enemies, cars, trucks, karts, weapons, health, ammo, coins, keys, zones, crates and barrels. Any part can also be made **Movable**, so it falls and can be pushed. The **Mission** template is a complete short story to try or copy.
 
-## Animator
+## Game Kit
+
+The **Game Kit** download is a folder for building your own game in VS Code. It's built in the browser from the files in `kit/`, the current editors and your own assets.
+
+**What's in it:**
+- the Map Builder, Animator and Character Studio, working offline and saving into the project's `assets/` folder
+- a modular game engine (`game/src`): third-person movement, cars, weapons, enemy AI, story steps that can play Animator cutscenes, saved progress, gamepad support, and all tuning in `config.js`
+- a local server with no dependencies (`npm start`), which also imports published work from this website by link
+- `README.md` and `CLAUDE.md`, so Claude Code understands the project
+
+**Your assets in the zip:** the download can include your characters, maps and animations from the browser, plus everything you've published if you're signed in.
+
+**Maintaining it:**
+- The kit's own files live in `kit/`. After adding or removing files there, run `node tools/kit-manifest.js` to update `kit/manifest.json`.
+- `js/kitzip.js` builds the zip. While building, it switches the editors to the kit's offline copies of three.js and turns on kit mode (`kit/js/kit.js`).
+
+
 
 - **Free 3D view of the whole map.** Drag to look around, right-drag to slide, scroll to zoom, or press Focus. Switch to **Camera view** to see exactly what the movie camera sees.
 - **Pose joints directly.** Click a body part (or its dot) and drag the rotate rings. You can pose the head, waist, shoulders, elbows, hips and knees. Pick **Whole body** to move or turn the whole character. Degree sliders are there for exact values.

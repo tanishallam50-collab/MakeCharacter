@@ -226,6 +226,7 @@ body{overflow:auto}
 <script src="js/firebase-config.js"></script>
 <script type="module" src="js/cloud.js"></script>
 <script src="js/share-ui.js"></script>
+<script src="js/kitzip.js"></script>
 <script>
 {
 const K=window.CharacterKit,S=window.SceneSets;
@@ -758,8 +759,10 @@ function fileHTML(){
   <h2>Video</h2><p class="note">Plays the whole animation through the movie camera and saves it as a video.</p><div class="acts"><button class="b go" data-act="record">Record video</button></div>
   <h2>Animation file</h2><div class="acts"><button class="b" data-act="saveFile">Download this animation</button></div>`;
   return`<h2>Video</h2><p class="note">Plays the whole animation through the movie camera and saves it as a video.</p><div class="acts"><button class="b go" data-act="record">Record video</button></div>
+  ${window.KitBridge?`<h2>Project animations (assets/animations)</h2><div class="acts"><button class="b go" data-act="saveKit">Save "${esc(P.title)}" to the project</button></div><div id="kitAnims"><p class="note">Loading…</p></div>`:''}
   <h2>Animation files</h2><div class="acts"><button class="b" data-act="saveFile">Save animation file</button><label class="file">Open animation file<input type="file" id="openFile" accept=".json,application/json"></label></div>
   <p class="note">Your work also saves itself in this browser.</p>
+  <div data-gamekit-section><h2>Make a game</h2><div class="acts"><button class="b" data-gamekit>Download the Game Kit (for VS Code)</button></div></div>
   <h2>Start again</h2><div class="acts"><button class="b" data-act="example">Load the example</button><button class="b" data-act="blank">New empty animation</button></div>
   <h2>Keyboard</h2><div class="keys"><kbd>Space</kbd><span>Play or pause</span><kbd>K</kbd><span>Keyframe the selected joint</span><kbd>Shift+K</kbd><span>Keyframe the whole pose</span><kbd>Delete</kbd><span>Delete selected keyframes</span><kbd>R</kbd> <span>Rotate handle</span><kbd>T</kbd><span>Move handle (whole body)</span><kbd>← →</kbd><span>Step 0.05 s (Shift: jump to keyframes)</span><kbd>Home</kbd><span>Go to the start</span><kbd>V</kbd><span>Free view / camera view</span><kbd>F</kbd><span>Focus on the selected character</span><kbd>Ctrl+C / V</kbd><span>Copy / paste the selected keyframes (with none selected: the pose at the red line)</span><kbd>Ctrl+Z</kbd><span>Undo (Ctrl+Y redo)</span><kbd>Esc</kbd><span>Deselect</span></div>
   <p class="note">Want something simpler? The <a href="cutscene.html">storyboard editor</a> makes movies from ready-made shots.</p>`;
@@ -767,6 +770,7 @@ function fileHTML(){
 function renderPanel(){
   const ed=$('ed'),y=ed.parentElement.scrollTop;
   ed.innerHTML=tab==='Pose'?poseHTML():tab==='Scene'?sceneHTML():tab==='Camera'?cameraHTML():fileHTML();
+  if(tab==='File'&&window.KitBridge&&!EMBED)KitBridge.list().then(a=>{const el=$('kitAnims');if(!el)return;el.innerHTML=(a.animations||[]).length?`<ul class="klist">${a.animations.map(x=>`<li><span>${esc(x.title||x.name)}</span><button class="b" data-act="kitOpen" data-n="${esc(x.name)}">Open</button></li>`).join('')}</ul>`:'<p class="note">No animations in assets/animations yet.</p>'}).catch(e=>{const el=$('kitAnims');if(el)el.innerHTML=`<p class="note">${esc(e.message)}</p>`});
   if(tab==='Scene'&&!EMBED)MapSources.render($('mapList'),m=>{P.set='Custom';P.map=m;applySet();commit();renderPanel();toast(`Using your map "${m.title}"`)});
   ed.parentElement.scrollTop=y;paintThumbs(ed,P.cast.map(c=>c.character));slidersDirty=false;hintNow();
 }
@@ -820,6 +824,8 @@ ed.addEventListener('click',e=>{
   if(a==='camSel'){const k=P.cam[+b.dataset.i];selKeys.clear();selKeys.add(k);setTime(k.t);tlDirty=true;renderPanel()}
   if(a==='camDel'){selKeys.clear();selKeys.add(P.cam[+b.dataset.i]);deleteKeys()}
   if(a==='record')record();
+  if(a==='saveKit')KitBridge.save('animations',P.title,P).then(r=>{toast(`Saved assets/animations/${r.name}.json`);renderPanel()},err=>toast(err.message));
+  if(a==='kitOpen')KitBridge.load('animations',b.dataset.n).then(d=>{let o=null;try{o=cleanProject(d)}catch(e){}if(!o)return toast('That file is not an animation');P=o;after();toast(`Opened ${P.title}`)},err=>toast(err.message));
   if(a==='saveFile')saveFile(`${slug()}.animation.json`,new Blob([JSON.stringify(P,null,1)],{type:'application/json'}));
   if(a==='example'){ShareUI.detach();P=example();after();toast('Example loaded. Undo brings your work back.')}
   if(a==='blank'){ShareUI.detach();P={v:1,title:'My animation',set:'Studio',len:8,cast:[],tracks:{},cam:[]};after();toast('New animation. Undo brings your work back.')}
@@ -890,6 +896,7 @@ let gallery=null,published=null;
 const safeThumb=t=>/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(t||'')?t:'';
 function sources(){
   const out=[];
+  if(window.KitBridge)for(const c of KitBridge.characters){const v=K.validate(c.character);if(v.ok)out.push({group:'Your characters',c:v.character,note:'In the project'})}
   K.PRESETS.forEach(p=>out.push({group:'Samples',c:p.s}));
   const curSt=read('charStudio2');if(curSt&&K.validate(curSt).ok)out.push({group:'Your characters',c:K.validate(curSt).character,note:'Open in the Studio now'});
   (read('charStudioSaves')||[]).forEach(s=>{const v=K.validate(s);if(v.ok)out.push({group:'Your characters',c:v.character,note:'Saved'})});

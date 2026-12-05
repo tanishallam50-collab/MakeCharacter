@@ -1,0 +1,13 @@
+{
+  "name": "makecharacter-game-kit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Make a 3D game with characters, maps and animations from MakeCharacter.",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
