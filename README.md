@@ -91,6 +91,7 @@ A simple building tool in the style of Roblox Studio:
   - **Add the map's characters** brings in the characters you placed, starting where they stand.
   - Anything you hid in the builder (like the roof) stays hidden while animating, unless you untick that.
   - **Save to map** keeps the animation inside the map, so a downloaded map file includes its animations under `animations`. Each entry's `project` has the cast, keyframe tracks and camera keyframes. A cast member that came from the map has `fromNpc` set to that character's part id.
+  - **Animating objects:** in the Animator, click any object on your map (click again to pick a piece inside it, like the door of a house), then keyframe its position and rotation with **Move** and **Turn**. It glides between keyframes like a character, with the same easing. Object keyframes are saved in `tracks` under `obj:<part id>`, with `pos` (relative to the object's group) and `rot` (radians). This works on any map you built, not on the built-in sets.
 - **Tools:**
   - Select, Move, Resize and Rotate handles, with grid snap (0.25 to 2 m), turn snap (15°, 45° or 90°) and local or world directions
   - drag parts along surfaces

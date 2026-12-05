@@ -281,7 +281,8 @@ function setKey(a,j,v,t=cur,e){
   tlDirty=true;return k;
 }
 function keyAt(a,j,t=cur){const list=a==='cam'?P.cam:(P.tracks[a]||{})[j];return list&&list.find(q=>Math.abs(q.t-t)<.001)}
-function defOf(a,j){if(j==='pos')return[0,0,0];if(j==='expr'){const c=castById(a);return c?c.character.expr:'Smile'}if(j==='say')return'';return REST[j]||[0,0,0]}
+const isObj=a=>typeof a==='string'&&a.startsWith('obj:'),oid=a=>a.slice(4);
+function defOf(a,j){if(isObj(a)){const b=objBase[oid(a)];return b?[...b[j==='rot'?'rot':'pos']]:[0,0,0]}if(j==='pos')return[0,0,0];if(j==='expr'){const c=castById(a);return c?c.character.expr:'Smile'}if(j==='say')return'';return REST[j]||[0,0,0]}
 /* find the keys around t: {a,b,k} with k already eased, or a single value */
 function around(list,t){
   if(!list||!list.length)return null;
@@ -314,6 +315,10 @@ function cleanProject(o){
       tracks[c.id][j]=tidy(list.slice(0,600).map(k=>{if(!k||typeof k!=='object')return null;
         const v=kd==='vec'?vec(k.v,60):kd==='rot'?vec(k.v,12):j==='expr'?(K.OPTS.expr.includes(k.v)?k.v:null):typeof k.v==='string'?str(k.v,120):null;
         return v===null?null:{t:kt(k),v,e:ke(k)}}).filter(Boolean))}}
+  /* map objects animated in this project: tracks named obj:<part id>, with pos (relative to the object's group) and rot */
+  for(const key of Object.keys(o.tracks).filter(k=>/^obj:[\w-]{1,24}$/.test(k)).slice(0,300)){const src=o.tracks[key];if(!src||typeof src!=='object')continue;tracks[key]={};
+    for(const j of ['pos','rot']){const list=src[j];if(!Array.isArray(list))continue;
+      tracks[key][j]=tidy(list.slice(0,600).map(k=>{if(!k||typeof k!=='object')return null;const v=j==='pos'?vec(k.v,5000):vec(k.v,12);return v===null?null:{t:kt(k),v,e:ke(k)}}).filter(Boolean))}}
   const cam=Array.isArray(o.cam)?tidy(o.cam.slice(0,300).map(k=>{const p=vec(k&&k.p,200),l=vec(k&&k.l,200);return p&&l?{t:kt(k),p,l,e:ke(k)}:null}).filter(Boolean)):[];
   let map=null;if(o.set==='Custom'){try{map=MapKit.clean(o.map)}catch(e){}}
   return{v:1,title:str(o.title,60)||'My animation',set:map?'Custom':S.SETS[o.set]?o.set:'Studio',...(map?{map}:{}),len,cast,tracks,cam};
@@ -351,12 +356,14 @@ const helpers=[grid,camHelper,camBody];
 /* map */
 const {BUILD,sky,lin}=S.create(T);
 let setG=null,curSet='';
-const mk=MapKit.create(T);let curMap=null,curSkip='',hideHidden=EMBED;
+const mk=MapKit.create(T);let curMap=null,curSkip='',hideHidden=EMBED,objById={},objBase={},objMoved=new Set();
 function applySet(){
   const skip=P.cast.map(c=>c.fromNpc).filter(Boolean),sk=skip.join()+'|'+hideHidden;
   if(curSet===P.set&&(P.set!=='Custom'||curMap===P.map&&curSkip===sk))return;curSet=P.set;curMap=P.map;curSkip=sk;
   if(setG){scene.remove(setG);mk.dispose(setG);setG.traverse(o=>{if(o.geometry&&!o.userData.part)o.geometry.dispose()})}
   setG=new T.Group();const cfg=P.set==='Custom'&&P.map?mk.buildMap(P.map,setG,{skip:new Set(skip),hideHidden}):BUILD[P.set](setG);scene.add(setG);
+  objById={};objBase={};objMoved=new Set();
+  if(P.set==='Custom')setG.traverse(o=>{const p=o.userData.part;if(p&&p.shape!=='NPC'){objById[p.id]=o;objBase[p.id]={pos:o.position.toArray(),rot:[o.rotation.x,o.rotation.y,o.rotation.z]}}});
   if(cfg.sun)sun.position.set(...cfg.sun).setLength(12);else sun.position.set(4,8,5);
   scene.background=sky(...cfg.sky);scene.fog=cfg.fog?new T.Fog(lin(cfg.fog[0]),cfg.fog[1]*2,cfg.fog[2]*2):null;
   hemi.color.set(cfg.hemi[0]);hemi.groundColor.set(cfg.hemi[1]);hemi.intensity=cfg.hemi[2];sun.color.set(cfg.key[0]);sun.intensity=cfg.key[1];fill.color.set(cfg.fill[0]);fill.intensity=cfg.fill[1];
@@ -388,6 +395,15 @@ function applyActors(t,life){
     v.pose(life,'Custom');
   }
 }
+/* map objects follow their keyframes; ones with no keyframes left go back to where they were built */
+function applyObjects(t){
+  const now=new Set();
+  for(const key of Object.keys(P.tracks)){if(!isObj(key))continue;const id=oid(key),o=objById[id],b=objBase[id];if(!o)continue;const tr=P.tracks[key];
+    if(!(tr.pos&&tr.pos.length)&&!(tr.rot&&tr.rot.length))continue;now.add(id);
+    o.position.fromArray(vecAt(tr.pos,t,b.pos));rotAt(tr.rot,t,b.rot,o.quaternion)}
+  for(const id of objMoved)if(!now.has(id)&&objById[id]){const o=objById[id],b=objBase[id];o.position.fromArray(b.pos);o.rotation.set(...b.rot)}
+  objMoved=now;
+}
 function placeMarks(){
   const show=!camView&&!playing&&!rec;
   for(const c of P.cast){const a=actors[c.id];if(!a||!a.cur)continue;a.holder.updateMatrixWorld(true);const mine=sel.a===c.id;
@@ -395,16 +411,18 @@ function placeMarks(){
       if(j==='root'){m.position.copy(a.holder.position);m.position.y+=.02;m.quaternion.setFromAxisAngle(new T.Vector3(1,0,0),Math.PI/2)}else jobj(a.cur.rig,j).getWorldPosition(m.position);
       const on=mine&&sel.j===j;m.material.color.set(on?0xffd23f:mine?0xff6a4a:0xffffff);m.material.opacity=on?1:mine?.9:.45;m.scale.setScalar(on?1.5:1)})}
 }
-function selTarget(){const a=actors[sel.a];if(!a||!a.cur||!sel.j)return null;return sel.j==='root'?a.holder:jobj(a.cur.rig,sel.j)}
+function selTarget(){if(sel.o)return objById[sel.o]||null;const a=actors[sel.a];if(!a||!a.cur||!sel.j)return null;return sel.j==='root'?a.holder:jobj(a.cur.rig,sel.j)}
 function syncGizmo(){
   if(tc.dragging)return;
   const tgt=camView||playing||rec?null:selTarget();
-  const mode=sel.j==='root'?tool:'rotate';if(tc.mode!==mode)tc.setMode(mode);
+  const mode=sel.o||sel.j==='root'?tool:'rotate';if(tc.mode!==mode)tc.setMode(mode);
   if(tgt!==tc.object){if(tgt)tc.attach(tgt);else tc.detach()}
 }
 tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;if(e.value){if(playing)stop()}else{commit();renderPanel()}});
 tc.addEventListener('objectChange',()=>{
-  const o=tc.object;if(!o||!sel.a)return;
+  const o=tc.object;
+  if(o&&sel.o){const key='obj:'+sel.o;if(tc.mode==='translate')setKey(key,'pos',r4(o.position.toArray()));else setKey(key,'rot',r4([o.rotation.x,o.rotation.y,o.rotation.z]));slidersDirty=true;return}
+  if(!o||!sel.a)return;
   if(sel.j==='root'){if(tc.mode==='translate'){o.position.y=Math.max(-2,o.position.y);setKey(sel.a,'pos',r4(o.position.toArray()))}else setKey(sel.a,'rot',r4([o.rotation.x,o.rotation.y,o.rotation.z]))}
   else setKey(sel.a,sel.j,r4([o.rotation.x,o.rotation.y,o.rotation.z]));
   slidersDirty=true;
@@ -428,8 +446,14 @@ ren.domElement.addEventListener('pointerup',e=>{
   if(hit){aid=hit.object.userData.actor;j=hit.object.userData.joint}
   else{const figs=P.cast.map(c=>actors[c.id]&&actors[c.id].cur&&actors[c.id].cur.fig).filter(Boolean);hit=ray.intersectObjects(figs,true)[0];
     if(hit){let o=hit.object;while(o&&!o.userData.joint)o=o.parent;j=o?o.userData.joint:'root';while(o&&!o.userData.actor)o=o.parent;aid=o&&o.userData.actor}}
-  if(aid){select(aid,j)}else if(sel.j){sel.j=null;renderPanel();tlDirty=true;hintNow()}
+  if(aid){select(aid,j);return}
+  /* map objects: first click picks the whole model, clicking it again picks a piece inside, Alt-click picks the single part */
+  if(P.set==='Custom'&&setG){const meshes=[];setG.traverseVisible(o=>{if(o.isMesh&&!o.userData.decor)meshes.push(o)});const h2=ray.intersectObjects(meshes,false)[0];
+    if(h2){const ids=[];for(let o=h2.object;o&&o!==setG;o=o.parent)if(o.userData.part&&objById[o.userData.part.id])ids.unshift(o.userData.part.id);
+      if(ids.length){const k=ids.indexOf(sel.o),i=e.altKey?ids.length-1:k>=0?Math.min(k+1,ids.length-1):0;selectObj(ids[i]);return}}}
+  if(sel.j||sel.o){sel={a:null,j:null};renderPanel();tlDirty=true;hintNow()}
 });
+function selectObj(id){sel={a:null,j:null,o:id};tab='Pose';renderTabs();renderPanel();tlDirty=true;hintNow()}
 function select(a,j){
   if(j!=='root'&&tool==='translate')setTool('rotate');
   const changed=sel.a!==a||sel.j!==j;sel={a,j:j||'root'};
@@ -483,6 +507,10 @@ function renderTL(){
     h+=`<div class="tr act"><div class="tlab"><button data-actor="${c.id}" aria-expanded="${open}" aria-current="${open&&sel.j==='root'}">${open?'▾':'▸'} ${esc(c.character.name||'Unnamed')}</button></div><div class="tt" data-scrub>${actorKeyTimes(c.id).map(t=>`<i class="key sum${[...selKeys].some(k=>k.t===t&&ownerOf(k)===c.id)?' on':''}" data-sum="${c.id}" data-t="${t}" style="left:${X(t)}px" title="${t.toFixed(2)} s"></i>`).join('')}</div></div>`;
     if(open)for(const j of ROWS){const list=(P.tracks[c.id]||{})[j]||[];const isSel=j===sel.j||(sel.j==='root'&&(j==='pos'||j==='rot'));
       h+=`<div class="tr joint" data-a="${c.id}" data-j="${j}"><div class="tlab"><button data-joint="${j}" aria-current="${isSel}">${JN[j]}</button></div><div class="tt" data-scrub>${list.map(k=>keyEl(c.id,j,k)).join('')}</div></div>`}}
+  const objKeys=new Set(Object.keys(P.tracks).filter(k=>isObj(k)&&ROWS.some(j=>(P.tracks[k][j]||[]).length)));if(sel.o)objKeys.add('obj:'+sel.o);
+  for(const a of objKeys){const id=oid(a),o=objById[id],open=sel.o===id,g=P.tracks[a]||{};const times=[...new Set([...(g.pos||[]),...(g.rot||[])].map(k=>k.t))].sort((x,y)=>x-y);
+    h+=`<div class="tr act"><div class="tlab"><button data-obj="${esc(id)}" aria-expanded="${open}" aria-current="${open}">${open?'▾':'▸'} ${esc(o?o.userData.part.name:'Missing object')}</button></div><div class="tt" data-scrub>${times.map(t=>`<i class="key sum${[...selKeys].some(k=>k.t===t&&ownerOf(k)===a)?' on':''}" data-sum="${esc(a)}" data-t="${t}" style="left:${X(t)}px" title="${t.toFixed(2)} s"></i>`).join('')}</div></div>`;
+    if(open)for(const j of ['pos','rot'])h+=`<div class="tr joint" data-a="${esc(a)}" data-j="${j}"><div class="tlab"><button data-objrow="${j}" aria-current="${trackFor()===j}">${j==='pos'?'Move':'Turn'}</button></div><div class="tt" data-scrub>${(g[j]||[]).map(k=>keyEl(a,j,k)).join('')}</div></div>`}
   tg.innerHTML=h+`<div id="endShade"></div><div id="ph"></div>`;
   tg.style.width=(lab+P.len*pps+24)+'px';tg.style.setProperty('--sec',pps+'px');
   $('endShade').style.left=(lab+P.len*pps)+'px';movePH();
@@ -499,7 +527,8 @@ tg.addEventListener('pointerdown',e=>{
     let refs;if(k.dataset.sum){const id=k.dataset.sum,t=+k.dataset.t,g=P.tracks[id]||{};refs=ROWS.flatMap(j=>(g[j]||[]).filter(q=>q.t===t))}else refs=[keyRefs[+k.dataset.k].key];
     if(e.shiftKey){const all=refs.every(r=>selKeys.has(r));for(const r of refs)all?selKeys.delete(r):selKeys.add(r)}
     else if(!refs.every(r=>selKeys.has(r))){selKeys.clear();for(const r of refs)selKeys.add(r)}
-    if(!k.dataset.sum){const ref=keyRefs[+k.dataset.k];if(ref.a!=='cam'){const j=ref.j==='pos'||ref.j==='rot'?'root':ref.j;if(JOINTS.includes(j)||j==='root'){if(ref.j==='pos')setTool('translate');else if(ref.j==='rot')setTool('rotate');select(ref.a,j)}}}
+    if(!k.dataset.sum&&isObj(keyRefs[+k.dataset.k].a)){const ref=keyRefs[+k.dataset.k];setTool(ref.j==='pos'?'translate':'rotate');if(sel.o!==oid(ref.a))selectObj(oid(ref.a))}
+    else if(!k.dataset.sum){const ref=keyRefs[+k.dataset.k];if(ref.a!=='cam'){const j=ref.j==='pos'||ref.j==='rot'?'root':ref.j;if(JOINTS.includes(j)||j==='root'){if(ref.j==='pos')setTool('translate');else if(ref.j==='rot')setTool('rotate');select(ref.a,j)}}}
     drag={x0:e.clientX,t0:refs[0].t,moved:false,items:[...selKeys].map(q=>({q,t:q.t}))};
     tg.setPointerCapture(e.pointerId);tlDirty=true;renderPanel();return}
   if(e.target.closest('[data-scrub]')){if(!e.shiftKey&&selKeys.size){selKeys.clear();tlDirty=true;renderPanel()}scrubbing=true;if(playing)stop();setTime(xToT(e));tg.setPointerCapture(e.pointerId)}
@@ -528,6 +557,8 @@ tg.addEventListener('click',e=>{
   if(b.dataset.actor){const id=b.dataset.actor;if(sel.a===id&&sel.j==='root'){sel={a:null,j:null};tlDirty=true;renderPanel();hintNow()}else select(id,'root')}
   if(b.dataset.joint){const j=b.dataset.joint;if(j==='pos'){setTool('translate');select(sel.a,'root')}else if(j==='rot'){setTool('rotate');select(sel.a,'root')}else if(j==='expr'||j==='say'){tab='Pose';renderTabs();renderPanel();const el=$(j==='say'?'sayText':'feelBox');if(el){el.scrollIntoView({block:'center'});if(j==='say')el.focus()}}else select(sel.a,j)}
   if(b.dataset.cam!==undefined){tab='Camera';renderTabs();renderPanel()}
+  if(b.dataset.obj){const id=b.dataset.obj;if(sel.o===id){sel={a:null,j:null};tlDirty=true;renderPanel();hintNow()}else selectObj(id)}
+  if(b.dataset.objrow)setTool(b.dataset.objrow==='pos'?'translate':'rotate');
 });
 new ResizeObserver(()=>{tlDirty=true}).observe(tlb);
 
@@ -542,14 +573,15 @@ const relevantTimes=()=>sel.a?actorKeyTimes(sel.a):allTimes();
 function jumpKey(dir){if(playing)stop();const ts=relevantTimes();const t=dir>0?ts.find(x=>x>cur+.001):[...ts].reverse().find(x=>x<cur-.001);if(t!==undefined){setTime(t);renderPanel()}}
 $('prevKey').onclick=()=>jumpKey(-1);$('nextKey').onclick=()=>jumpKey(1);
 $('loopBtn').onclick=()=>{loop=!loop;$('loopBtn').setAttribute('aria-pressed',loop)};
-function trackFor(){return sel.j==='root'?(tool==='translate'?'pos':'rot'):sel.j}
-function addKeyHere(){if(!sel.a)return toast('Pick a character first: click them in the view');if(!sel.j)select(sel.a,'root');const j=trackFor();setKey(sel.a,j,valueAt(sel.a,j));commit();renderPanel();toast(`Keyframe for ${JN[j]} at ${cur.toFixed(2)} s`)}
+function trackFor(){if(sel.o)return tool==='translate'?'pos':'rot';return sel.j==='root'?(tool==='translate'?'pos':'rot'):sel.j}
+const selA=()=>sel.o?'obj:'+sel.o:sel.a;
+function addKeyHere(){if(sel.o){const a=selA(),j=trackFor();setKey(a,j,valueAt(a,j));commit();renderPanel();return toast(`Keyframe for ${objById[sel.o]?objById[sel.o].userData.part.name:'the object'} at ${cur.toFixed(2)} s`)}if(!sel.a)return toast('Pick a character first: click them in the view');if(!sel.j)select(sel.a,'root');const j=trackFor();setKey(sel.a,j,valueAt(sel.a,j));commit();renderPanel();toast(`Keyframe for ${JN[j]} at ${cur.toFixed(2)} s`)}
 function deleteKeys(){
-  if(!selKeys.size){if(sel.a&&sel.j){const j=trackFor(),k=keyAt(sel.a,j);if(k){selKeys.add(k)}}}
+  if(!selKeys.size){if(sel.o||sel.a&&sel.j){const j=trackFor(),k=keyAt(selA(),j);if(k){selKeys.add(k)}}}
   if(!selKeys.size)return toast('Click a keyframe ◆ on the timeline first');
   const nK=selKeys.size;for(const g of Object.values(P.tracks))for(const j of ROWS)if(g[j])g[j]=g[j].filter(k=>!selKeys.has(k));P.cam=P.cam.filter(k=>!selKeys.has(k));
   selKeys.clear();tlDirty=true;commit();renderPanel();toast(nK===1?'Deleted 1 keyframe':`Deleted ${nK} keyframes`)}
-function addPoseKey(){if(!sel.a)return toast('Pick a character first: click them in the view');for(const j of ['pos','rot',...JOINTS])setKey(sel.a,j,valueAt(sel.a,j));commit();renderPanel();toast(`Whole pose keyframed at ${cur.toFixed(2)} s`)}
+function addPoseKey(){if(sel.o){const a=selA();for(const j of ['pos','rot'])setKey(a,j,valueAt(a,j));commit();renderPanel();return toast(`Keyframed the object at ${cur.toFixed(2)} s`)}if(!sel.a)return toast('Pick a character first: click them in the view');for(const j of ['pos','rot',...JOINTS])setKey(sel.a,j,valueAt(sel.a,j));commit();renderPanel();toast(`Whole pose keyframed at ${cur.toFixed(2)} s`)}
 /* copy and paste selected keyframes; times stay the same distance apart, starting at the red line */
 let keyClip=null,lastCopy='';
 function copyKeys(){
@@ -587,8 +619,9 @@ function hintNow(){
   let h='';
   if(rec)h='Recording through the movie camera…';else if(playing)h='Playing. Press Space to pause.';
   else if(camView)h='This is what the movie camera sees. Switch to Free view to pose characters.';
-  else if(!P.cast.length)h='Add a character on the Scene tab to start.';
-  else if(!sel.a)h='Click a character to pick a body part. Drag empty space to look around.';
+  else if(sel.o){const o=objById[sel.o],nm=o?o.userData.part.name:'Object';h=`${nm} · ${tool==='translate'?'drag the arrows to move it':'drag the rings to turn it'} · click it again for a piece inside · keyframe at ${cur.toFixed(2)} s`}
+  else if(!P.cast.length)h=P.set==='Custom'?'Click an object on the map to animate it, or add a character on the Scene tab.':'Add a character on the Scene tab to start.';
+  else if(!sel.a)h=P.set==='Custom'?'Click a character to pick a body part, or an object to move it. Drag empty space to look around.':'Click a character to pick a body part. Drag empty space to look around.';
   else{const c=castById(sel.a);const nm=c?c.character.name.split(' ')[0]:'';h=sel.j==='root'?(tool==='translate'?`${nm} · Whole body: drag the arrows to move them`:`${nm} · Whole body: drag the rings to turn them`):`${nm} · ${JN[sel.j]}: drag the rings to bend it`;h+=` · keyframe at ${cur.toFixed(2)} s`}
   $('hint').textContent=h;
 }
@@ -644,10 +677,24 @@ const tkey=c=>JSON.stringify({...c,topImg:'',pose:'Stand'});
 function paintThumbs(root,list){if(!thumbOf)return;const im=[...root.querySelectorAll('img[data-i]:not([src])')];
   const step=()=>{const x=im.shift();if(!x||!document.body.contains(x))return;const c=list[+x.dataset.i];const k=tkey(c);thumbs[k]=thumbs[k]||thumbOf(c);x.src=thumbs[k];setTimeout(step,16)};step()}
 function selectedEase(){const ks=[...selKeys];if(ks.length)return{keys:ks,label:ks.length===1?'the selected keyframe':`the ${ks.length} selected keyframes`};
-  if(sel.a&&sel.j){const k=keyAt(sel.a,trackFor());if(k)return{keys:[k],label:`the keyframe at ${cur.toFixed(2)} s`}}return null}
+  if(sel.o||sel.a&&sel.j){const k=keyAt(selA(),trackFor());if(k)return{keys:[k],label:`the keyframe at ${cur.toFixed(2)} s`}}return null}
 function easeBox(){const s=selectedEase();
   return`<h3>Movement to the next keyframe</h3>${s?`${seg('ease',EASES,s.keys.every(k=>k.e===s.keys[0].e)?s.keys[0].e:'')}<p class="note">For ${esc(s.label)}. ${esc(EASE_HELP[s.keys[0].e]||'')}</p>`:`<p class="note">Click a keyframe ◆ on the timeline to choose how it moves on to the next one (smooth, bouncy, a sudden cut…).</p>`}`}
+function objHTML(){
+  const id=sel.o,A=selA(),o=objById[id];if(!o)return`<h2>Object</h2><p class="note">That object isn't on this map any more.</p>`;
+  const p=o.userData.part,tj=trackFor(),k=keyAt(A,tj),v=valueAt(A,tj),b=objBase[id];
+  const sliders=tj==='pos'?[['Left / right',0],['Up / down',1],['Back / front',2]].map(([l,i])=>[l,i,+(b.pos[i]-(i===1?5:25)).toFixed(2),+(b.pos[i]+(i===1?15:25)).toFixed(2),.05,'m']):[['Tip forward / back',0,-180,180,1,'°'],['Turn',1,-180,180,1,'°'],['Tilt sideways',2,-180,180,1,'°']];
+  const fmt=(x,u)=>u==='m'?(+x).toFixed(2)+' m':Math.round(x/DEG)+'°';
+  return`<div class="selhead"><div><b>${esc(p.name)}</b><small>Object on the map · ${cur.toFixed(2)} s</small></div></div>
+  <h3>Change</h3>${seg('tool',['translate','rotate'],tool,x=>x==='translate'?'Move':'Turn')}
+  <div class="box"><div class="lab"><span>${tj==='pos'?'Position':'Rotation'}</span><b>${k?'◆ keyframe here':'between keyframes'}</b></div>
+    ${sliders.map(([lb,i,lo,hi,st,u])=>`<div class="row"><div class="lab"><span>${lb}</span><b id="ax${i}v">${fmt(v[i],u)}</b></div><input type="range" data-ax="${i}" min="${lo}" max="${hi}" step="${st}" value="${u==='m'?v[i]:Math.round(v[i]/DEG)}" aria-label="${esc(p.name)}: ${lb}"></div>`).join('')}
+    <div class="acts"><button class="b" data-act="key">${k?'Update keyframe':'+ Keyframe here'}</button><button class="b" data-act="reset">Back to where it was built</button>${k?'<button class="b" data-act="delHere">Delete this keyframe</button>':''}</div>
+  </div>${easeBox()}
+  <p class="note">Put the red line somewhere, move or turn the object, then move the red line and change it again. It glides between keyframes. Click it again in the view to pick a smaller piece inside it, like a door in a house.</p>`;
+}
 function poseHTML(){
+  if(sel.o)return objHTML();
   if(!P.cast.length)return`<h2>Start here</h2><p>Add a character on the <b>Scene</b> tab, then come back to pose them.</p><div class="acts"><button class="b go" data-act="toScene">Add a character</button></div>`;
   if(!sel.a)return`<h2>Pick someone to animate</h2><p class="note">Click a character in the view, or pick one here.</p><ul class="cast">${P.cast.map((c,i)=>`<li><img alt="" data-i="${i}"><b>${esc(c.character.name||'Unnamed')}</b><button class="b" data-act="pick" data-id="${c.id}">Animate</button></li>`).join('')}</ul>
     <h2>How keyframes work</h2><p class="note">A keyframe ◆ remembers a pose at one moment. Put the red line at 0 s and pose a character, then move the red line to 2 s and pose them differently. Press Play and they move smoothly from the first pose to the second.</p>${easeBox()}`;
@@ -724,13 +771,13 @@ function renderPanel(){
   ed.parentElement.scrollTop=y;paintThumbs(ed,P.cast.map(c=>c.character));slidersDirty=false;hintNow();
 }
 function updateSliders(){
-  slidersDirty=false;if(tab!=='Pose'||!sel.a||!sel.j)return;const tj=trackFor(),v=valueAt(sel.a,tj);
+  slidersDirty=false;if(tab!=='Pose'||!(sel.o||sel.a&&sel.j))return;const tj=trackFor(),v=valueAt(selA(),tj);
   for(const i of [0,1,2]){const s=document.querySelector(`[data-ax="${i}"]`);if(!s)return;const m=tj==='pos';if(document.activeElement!==s)s.value=m?v[i]:Math.round(v[i]/DEG);$(`ax${i}v`).textContent=m?(+v[i]).toFixed(2)+' m':Math.round(v[i]/DEG)+'°'}
 }
 const ed=$('ed');
 ed.addEventListener('input',e=>{
   const s=e.target.closest('[data-ax]');
-  if(s&&sel.a){if(playing)stop();const tj=trackFor(),v=valueAt(sel.a,tj),i=+s.dataset.ax;v[i]=tj==='pos'?+s.value:+s.value*DEG;setKey(sel.a,tj,r4(v));updateSliders()}
+  if(s&&(sel.a||sel.o)){if(playing)stop();const A=selA(),tj=trackFor(),v=valueAt(A,tj),i=+s.dataset.ax;v[i]=tj==='pos'?+s.value:+s.value*DEG;setKey(A,tj,r4(v));updateSliders()}
   if(e.target.id==='lenR')$('lenV').textContent=e.target.value+' s';
 });
 ed.addEventListener('change',e=>{
@@ -756,8 +803,8 @@ ed.addEventListener('click',e=>{
   if(a==='toScene'){tab='Scene';renderTabs();renderPanel()}
   if(a==='pick'){select(b.dataset.id,'root');tab='Pose';renderTabs();renderPanel()}
   if(a==='key')addKeyHere();
-  if(a==='reset'){const tj=trackFor();setKey(sel.a,tj,tj==='pos'?[0,0,0]:REST[tj]||[0,0,0]);commit();renderPanel()}
-  if(a==='delHere'){const k=keyAt(sel.a,trackFor());if(k){selKeys.clear();selKeys.add(k);deleteKeys()}}
+  if(a==='reset'){const tj=trackFor(),A=selA();setKey(A,tj,sel.o?defOf(A,tj):tj==='pos'?[0,0,0]:REST[tj]||[0,0,0]);commit();renderPanel()}
+  if(a==='delHere'){const k=keyAt(selA(),trackFor());if(k){selKeys.clear();selKeys.add(k);deleteKeys()}}
   if(a==='copy'){clip=poseNow(sel.a);lastCopy='pose';toast('Pose copied');renderPanel()}
   if(a==='paste'&&clip){for(const j of JOINTS)setKey(sel.a,j,clip[j]);commit();renderPanel();toast(`Pose pasted at ${cur.toFixed(2)} s`)}
   if(a==='mirror'){mirrorPose(sel.a);commit();renderPanel()}
@@ -809,7 +856,7 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;const clock=
 ren.setAnimationLoop(now=>{
   const dt=Math.min(.1,(now-last)/1000);last=now;
   if(playing){cur+=dt;if(cur>=P.len){if(loop&&!rec)cur=0;else{cur=P.len;stop()}}movePH()}
-  applyActors(cur,reduce?0:clock.getElapsedTime());placeShotCam(cur);placeMarks();syncGizmo();
+  applyActors(cur,reduce?0:clock.getElapsedTime());applyObjects(cur);placeShotCam(cur);placeMarks();syncGizmo();
   if(!camView)orbit.update();
   draw();speech(cur);
   if(comp){const dpr=ren.getPixelRatio();cg.drawImage(ren.domElement,box.x*dpr,box.y*dpr,box.w*dpr,box.h*dpr,0,0,comp.width,comp.height);drawBubbles(cg,comp.width,comp.height)}
