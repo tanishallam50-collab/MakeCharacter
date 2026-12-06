@@ -67,6 +67,12 @@ export class World {
   collect() {
     const parts = [], wp = new T.Vector3(), wq = new T.Quaternion(), ws = new T.Vector3();
     this.root.traverse(o => { if (o.userData.part) parts.push(o); });
+    /* parts an animation moves (and everything inside them) keep their own body and mesh */
+    const animIds = new Set(); for (const a of this.map.animations || []) for (const k of Object.keys((a.project && a.project.tracks) || {})) if (k.startsWith('obj:')) animIds.add(k.slice(4));
+    const animated = o => { for (let x = o; x; x = x.parent) if (x.userData.part && animIds.has(x.userData.part.id)) return true; return false; };
+    /* parts that never move share one physics body per 32 m area: thousands of separate bodies make every physics step slow */
+    const chunks = new Map(), still = [], stillSolid = [];
+    const staticShape = (sh, pos, q) => { const k = Math.floor(pos.x / 32) + ',' + Math.floor(pos.z / 32); let b = chunks.get(k); if (!b) chunks.set(k, b = new C.Body({ mass: 0, type: C.Body.STATIC })); b.addShape(sh, toC(pos), new C.Quaternion(q.x, q.y, q.z, q.w)); };
     for (const o of parts) {
       const p = o.userData.part; this.byId[p.id] = o; o.updateMatrixWorld(true);
       /* remember the original parent's transform: animation keyframes for objects are relative to it */
@@ -78,6 +84,8 @@ export class World {
       if (!o.isMesh) continue;
       const bb = new T.Box3().setFromObject(o); this.lowest = Math.min(this.lowest, bb.min.y);
       if (p.shape === 'Spawn' && !this.spawn) { this.spawn = new T.Vector3(0, p.size[1] / 2 + .05, 0).applyMatrix4(o.matrixWorld); this.spawnYaw = new T.Euler().setFromQuaternion(o.getWorldQuaternion(new T.Quaternion()), 'YXZ').y; }
+      const anim = animated(o), fixed = !anim && !p.movable && !(p.motion && p.motion !== 'None');
+      if (fixed) still.push(o);
       if (p.collide === false) continue;
       const sh = shapeFor(p); o.matrixWorld.decompose(wp, wq, ws);
       if (p.movable && sh) {
@@ -87,6 +95,7 @@ export class World {
         this.physics.addBody(body); o.userData.body = body; this.dyns.push({ o, body }); this.solids.push(o); continue;
       }
       const moving = p.motion && p.motion !== 'None';
+      if (fixed) { if (sh) staticShape(sh, wp, wq); stillSolid.push(o); continue; }
       if (sh) {
         const body = new C.Body({ mass: 0, type: moving ? C.Body.KINEMATIC : C.Body.STATIC, shape: sh });
         body.position.copy(toC(wp)); body.quaternion.set(wq.x, wq.y, wq.z, wq.w); this.physics.addBody(body); o.userData.body = body;
@@ -94,6 +103,10 @@ export class World {
       } else if (moving) this.movers.push({ o, body: null });
       this.solids.push(o);
     }
+    for (const b of chunks.values()) { b.updateBoundingRadius(); this.physics.addBody(b); }
+    /* draw parts that never move as a few merged meshes, and let rays test only the parts near them */
+    for (const m of this.kit.mergeStatic(still, 128)) this.scene.add(m);
+    if (stillSolid.length > 64) this.solids.push(this.kit.rayIndex(stillSolid)); else this.solids.push(...stillSolid);
     this.spawn = this.spawn || new T.Vector3(0, 2, 0);
     this.lowest = (isFinite(this.lowest) ? this.lowest : 0) - 40;
   }
@@ -104,7 +117,7 @@ export class World {
       this.kit.animate(m.o, t);
       if (m.body) { m.o.updateMatrixWorld(true); m.o.matrixWorld.decompose(wp, wq, ws); m.body.velocity.set((wp.x - m.body.position.x) / dt, (wp.y - m.body.position.y) / dt, (wp.z - m.body.position.z) / dt); m.body.position.copy(toC(wp)); m.body.quaternion.set(wq.x, wq.y, wq.z, wq.w); }
     }
-    this.acc = (this.acc || 0) + dt; const step = CONFIG.physics.step;
+    const step = CONFIG.physics.step; this.acc = Math.min((this.acc || 0) + dt, step * 3); /* a slow frame never piles up physics steps */
     while (this.acc >= step) { this.physics.step(step); this.acc -= step; }
     for (const d of this.dyns) { d.o.position.copy(d.body.position); d.o.quaternion.copy(d.body.quaternion); }
     this.root.updateMatrixWorld(true);

@@ -693,9 +693,75 @@
     }
     const swatches = {};
     const swatch = m => DRAW[m] ? (swatches[m] = swatches[m] || tex(m).image.toDataURL('image/png')) : '';
+    /* ---------- speed for big maps (used by the games) ----------
+       mergeStatic(meshes): draws parts that never move as a few merged meshes, one per material per 64 m area.
+         The original meshes stay in the scene for raycasting but are moved to layer 1, which cameras and
+         shadows don't draw; their child decorations (sign text and so on) still draw.
+       rayIndex(objects): one stand-in object for many parts that never move. Put it in a raycast list in their
+         place, and a ray only tests the parts in the grid cells it passes through. */
+    function mergeStatic(meshes, chunk = 64) {
+      const groups = new Map();
+      for (const o of meshes) {
+        const m = o.material, g = o.geometry;
+        if (!o.isMesh || !g || !g.attributes.position || Array.isArray(m) || !m || m.transparent || !m.visible || o.isSkinnedMesh || o.isInstancedMesh) continue;
+        let vis = true; for (let x = o; x; x = x.parent) if (!x.visible) { vis = false; break; }
+        if (!vis) continue;
+        o.updateMatrixWorld(true);
+        const e = o.matrixWorld.elements, key = m.uuid + (o.castShadow ? 's' : '') + (o.receiveShadow ? 'r' : '') + '|' + Math.floor(e[12] / chunk) + ',' + Math.floor(e[14] / chunk);
+        let gr = groups.get(key); if (!gr) groups.set(key, gr = { m, cast: o.castShadow, recv: o.receiveShadow, list: [], n: 0 });
+        gr.list.push(o); gr.n += g.index ? g.index.count : g.attributes.position.count;
+      }
+      const out = [], v = new T.Vector3(), nm = new T.Matrix3();
+      for (const gr of groups.values()) {
+        if (gr.list.length < 2) continue;
+        const pos = new Float32Array(gr.n * 3), nor = new Float32Array(gr.n * 3), uv = new Float32Array(gr.n * 2); let k = 0;
+        for (const o of gr.list) {
+          const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, idx = g.index, cnt = idx ? idx.count : P.count;
+          nm.getNormalMatrix(o.matrixWorld);
+          for (let i = 0; i < cnt; i++, k++) {
+            const j = idx ? idx.getX(i) : i;
+            v.fromBufferAttribute(P, j).applyMatrix4(o.matrixWorld); pos[k * 3] = v.x; pos[k * 3 + 1] = v.y; pos[k * 3 + 2] = v.z;
+            if (N) { v.fromBufferAttribute(N, j).applyMatrix3(nm).normalize(); nor[k * 3] = v.x; nor[k * 3 + 1] = v.y; nor[k * 3 + 2] = v.z; }
+            if (U) { uv[k * 2] = U.getX(j); uv[k * 2 + 1] = U.getY(j); }
+          }
+          o.layers.set(1);
+        }
+        const bg = new T.BufferGeometry();
+        bg.setAttribute('position', new T.BufferAttribute(pos, 3)); bg.setAttribute('normal', new T.BufferAttribute(nor, 3)); bg.setAttribute('uv', new T.BufferAttribute(uv, 2));
+        bg.computeBoundingSphere(); bg.computeBoundingBox();
+        const mesh = new T.Mesh(bg, gr.m); mesh.castShadow = gr.cast; mesh.receiveShadow = gr.recv; mesh.matrixAutoUpdate = false; mesh.userData.merged = true;
+        mesh.raycast = () => {}; /* rays go to the original parts */
+        out.push(mesh);
+      }
+      return out;
+    }
+    function rayIndex(objects, cell = 8) {
+      const grid = new Map(), big = [], box = new T.Box3(); let stamp = 0;
+      for (const o of objects) {
+        o.updateMatrixWorld(true); box.setFromObject(o); if (box.isEmpty()) continue;
+        const x0 = Math.floor(box.min.x / cell), x1 = Math.floor(box.max.x / cell), z0 = Math.floor(box.min.z / cell), z1 = Math.floor(box.max.z / cell);
+        if ((x1 - x0 + 1) * (z1 - z0 + 1) > 256) { big.push(o); continue; }
+        for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = x * 100003 + z; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(o); }
+      }
+      const proxy = new T.Object3D(); proxy.userData.rayIndex = true;
+      const p = new T.Vector3();
+      proxy.raycast = (rc, out) => {
+        stamp++;
+        const test = o => { if (o.userData.rayStamp === stamp) return; o.userData.rayStamp = stamp; o.raycast(rc, out); };
+        for (const o of big) test(o);
+        const r = rc.ray, far = Math.min(rc.far, 2000), step = cell * .5, n = Math.ceil(far / step);
+        let lx = null, lz = null;
+        for (let i = 0; i <= n; i++) {
+          r.at(Math.min(far, i * step), p);
+          const cx = Math.floor(p.x / cell), cz = Math.floor(p.z / cell); if (cx === lx && cz === lz) continue; lx = cx; lz = cz;
+          for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const l = grid.get((cx + dx) * 100003 + cz + dz); if (l) for (const o of l) test(o); }
+        }
+      };
+      return proxy;
+    }
     /* resolves when every imported model inside obj has loaded (or failed) */
     const whenLoaded = obj => { const l = []; obj.traverse(o => { if (o.userData.loading) l.push(o.userData.loading); }); return Promise.all(l); };
-    return { whenLoaded, template, gun, buildPart, buildMap, lighting, skyTexture, material, geometry, animate, dispose, lin, swatch };
+    return { mergeStatic, rayIndex, whenLoaded, template, gun, buildPart, buildMap, lighting, skyTexture, material, geometry, animate, dispose, lin, swatch };
   }
 
   root.MapKit = { Assets, Store, compact, GAME_SHAPES, ROLES, WEAPONS, SKILLS, PICKUPS, VEHICLES, STEP_DONE, STEP_HELP, NOT_MOVABLE, cleanStory, SHAPES, SHAPE_NAMES, SHAPE_SIZE, MATS, MAT_LIST, EFFECTS, EFFECT_HELP, MOTIONS, SKIES, MODELS, MODEL_GROUPS, TEMPLATES, LIMIT, clean, count, model, uid, create };

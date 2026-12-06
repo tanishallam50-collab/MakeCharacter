@@ -150,6 +150,11 @@ const toC=v=>new C.Vec3(v.x,v.y,v.z);
 /* ---------- level ---------- */
 const solids=[],vehMeshes=[],hitboxes=[],dyns=[],movers=[],npcs=[],vehicles=[],pickups=[],zones=[],byId={};
 let spawn=null,lowest=Infinity;
+/* parts that never move share one physics body per 32 m area: thousands of separate bodies make every physics step slow */
+const chunkBodies=new Map();
+function staticShape(sh,pos,q){const k=Math.floor(pos.x/32)+','+Math.floor(pos.z/32);let b=chunkBodies.get(k);
+  if(!b){b=new C.Body({mass:0,type:C.Body.STATIC});chunkBodies.set(k,b)}
+  b.addShape(sh,toC(pos),new C.Quaternion(q.x,q.y,q.z,q.w))}
 const parts=[];root.traverse(o=>{if(o.userData.part)parts.push(o)});
 for(const o of parts){
   const p=o.userData.part;byId[p.id]=o;o.updateMatrixWorld(true);
@@ -167,12 +172,19 @@ for(const o of parts){
     scene.attach(o);const vol=p.size[0]*p.size[1]*p.size[2];
     const body=new C.Body({mass:Math.max(3,Math.min(400,vol*60)),shape:sh,linearDamping:.05,angularDamping:.1});body.position.copy(toC(wp));body.quaternion.set(wq.x,wq.y,wq.z,wq.w);
     body.sleepSpeedLimit=.3;world.addBody(body);o.userData.body=body;dyns.push({o,body});solids.push(o);continue}
-  if(sh){const body=new C.Body({mass:0,type:p.motion&&p.motion!=='None'?C.Body.KINEMATIC:C.Body.STATIC,shape:sh});body.position.copy(toC(wp));body.quaternion.set(wq.x,wq.y,wq.z,wq.w);world.addBody(body);
-    if(p.motion&&p.motion!=='None')movers.push({o,body,last:wp.clone()})}
+  if(sh&&!(p.motion&&p.motion!=='None')){staticShape(sh,wp,wq)}
+  else if(sh){const body=new C.Body({mass:0,type:C.Body.KINEMATIC,shape:sh});body.position.copy(toC(wp));body.quaternion.set(wq.x,wq.y,wq.z,wq.w);world.addBody(body);
+    movers.push({o,body,last:wp.clone()})}
   else if(p.motion&&p.motion!=='None')movers.push({o,body:null});
   solids.push(o);
 }
+for(const b of chunkBodies.values()){b.updateBoundingRadius();b.aabbNeedsUpdate=true;world.addBody(b)}
 spawn=spawn||V(0,2,0);lowest=(isFinite(lowest)?lowest:0)-40;
+/* speed for big maps: parts that never move are drawn as a few merged meshes, and rays only test parts near them */
+{const moving=new Set([...dyns.map(d=>d.o),...movers.map(m=>m.o)]);
+  for(const m of kit.mergeStatic(parts.filter(o=>o.isMesh&&!moving.has(o)),128))scene.add(m);
+  const still=solids.filter(o=>!moving.has(o));
+  if(still.length>64){const keep=solids.filter(o=>moving.has(o));solids.length=0;solids.push(...keep,kit.rayIndex(still))}}
 
 /* ---------- movement shared by the player and characters ---------- */
 const ray=new T.Raycaster(),nrm=new T.Vector3();
@@ -506,7 +518,7 @@ ren.setAnimationLoop(now=>{
     /* moving parts and physics */
     for(const m of movers){kit.animate(m.o,t);if(m.body){m.o.updateMatrixWorld(true);m.o.matrixWorld.decompose(wp,wq,ws);m.body.velocity.set((wp.x-m.body.position.x)/dt,(wp.y-m.body.position.y)/dt,(wp.z-m.body.position.z)/dt);m.body.position.copy(toC(wp));m.body.quaternion.set(wq.x,wq.y,wq.z,wq.w)}}
     if(driving)drive(driving,dt);
-    acc+=dt;while(acc>=1/60){world.step(1/60);acc-=1/60}
+    acc=Math.min(acc+dt,3/60);while(acc>=1/60){world.step(1/60);acc-=1/60}
     for(const d of dyns){d.o.position.copy(d.body.position);d.o.quaternion.copy(d.body.quaternion)}
     for(const c of vehicles){const b=c.body;c.o.position.copy(b.position);c.o.quaternion.copy(b.quaternion);c.o.updateMatrixWorld(true);
       c.v.wheelInfos.forEach((wi,i)=>{c.v.updateWheelTransform(i);const tr=wi.worldTransform,wh=c.wheels[i];wh.position.copy(c.o.worldToLocal(V(tr.position.x,tr.position.y,tr.position.z)));wh.rotation.set(0,wi.steering,0);wh.children[0].rotation.set(wi.rotation,0,Math.PI/2)})}
