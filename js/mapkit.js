@@ -37,7 +37,7 @@
     Space: { top: '#000000', bottom: '#0b0d16', fog: '#05060a', hemi: [0x8090c0, 0x101018, .45], key: [0xffffff, 1.5], fill: [0x6070a0, .3] },
     Studio: { top: '#e6e6e6', bottom: '#c8c8c8', fog: '#d4d4d4', hemi: [0xf2f2f2, 0x6a6a6a, .85], key: [0xfff4e8, 1.2], fill: [0xdde3ea, .5] },
   };
-  const LIMIT = 2500;
+  const LIMIT = 55000;
   /* game pieces */
   const GAME_SHAPES = ['NPC', 'Vehicle', 'Pickup', 'Zone'];
   Object.assign(SHAPE_NAMES, { NPC: 'Character', Vehicle: 'Car', Pickup: 'Pickup', Zone: 'Zone' });
@@ -82,6 +82,14 @@
   let dbp = null;
   const db = () => dbp || (dbp = new Promise((res, rej) => { if (typeof indexedDB === 'undefined') return rej(new Error('No storage')); const r = indexedDB.open('makecharacter-models', 1); r.onupgradeneeded = () => r.result.createObjectStore('models'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
   const dbDo = (mode, fn) => db().then(d => new Promise((res, rej) => { const q = fn(d.transaction('models', mode).objectStore('models')); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }));
+  /* a map without the fields that are at their defaults (MapKit.clean puts them back), for smaller saves */
+  function compact(map) {
+    const strip = p => { const q = { ...p }; if (q.transp === 0) delete q.transp; if (q.effect === 'None') delete q.effect; if (q.motion === 'None') delete q.motion; if (q.speed === 1) delete q.speed;
+      if (q.mat === 'Plastic') delete q.mat; if (Array.isArray(q.rot) && q.rot.every(v => v === 0)) delete q.rot; if (q.children) q.children = q.children.map(strip); return q; };
+    return { ...map, parts: (map.parts || []).map(strip) };
+  }
+  /* larger saves than localStorage allows, in the same browser database as the models */
+  const Store = { put: (k, v) => dbDo('readwrite', s => s.put(v, 'store:' + k)), get: k => dbDo('readonly', s => s.get('store:' + k)).catch(() => null), remove: k => dbDo('readwrite', s => s.delete('store:' + k)).catch(() => null) };
   const Assets = {
     ID: ASSET_ID, MAX: ASSET_MAX,
     /* keep a model in memory and in this browser */
@@ -690,5 +698,5 @@
     return { whenLoaded, template, gun, buildPart, buildMap, lighting, skyTexture, material, geometry, animate, dispose, lin, swatch };
   }
 
-  root.MapKit = { Assets, GAME_SHAPES, ROLES, WEAPONS, SKILLS, PICKUPS, VEHICLES, STEP_DONE, STEP_HELP, NOT_MOVABLE, cleanStory, SHAPES, SHAPE_NAMES, SHAPE_SIZE, MATS, MAT_LIST, EFFECTS, EFFECT_HELP, MOTIONS, SKIES, MODELS, MODEL_GROUPS, TEMPLATES, LIMIT, clean, count, model, uid, create };
+  root.MapKit = { Assets, Store, compact, GAME_SHAPES, ROLES, WEAPONS, SKILLS, PICKUPS, VEHICLES, STEP_DONE, STEP_HELP, NOT_MOVABLE, cleanStory, SHAPES, SHAPE_NAMES, SHAPE_SIZE, MATS, MAT_LIST, EFFECTS, EFFECT_HELP, MOTIONS, SKIES, MODELS, MODEL_GROUPS, TEMPLATES, LIMIT, clean, count, model, uid, create };
 })(typeof window !== 'undefined' ? window : globalThis);

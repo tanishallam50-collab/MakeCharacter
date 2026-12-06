@@ -241,9 +241,17 @@ function applyWorld(){
 
 /* ---------- history and saving ---------- */
 let hist=[],fut=[],prevJSON='';
-function commit(){const m=toMap(),j=JSON.stringify(m);if(j===prevJSON)return;hist.push(prevJSON);if(hist.length>50)hist.shift();fut=[];prevJSON=j;store('mapBuilderMap',j);undoBtns()}
+/* the map saves itself in localStorage (where the game and the Animator read it), without default fields to save space.
+   A map too big for localStorage (about 5 MB) is kept in the browser database instead. */
+let bigWarned=false;
+function saveLocal(m){
+  if(store('mapBuilderMap',JSON.stringify(MK.compact(m)))){if(read('mapBuilderBig')){localStorage.removeItem('mapBuilderBig');MK.Store.remove('mapBuilderMap')}return true}
+  localStorage.removeItem('mapBuilderMap');store('mapBuilderBig','1');MK.Store.put('mapBuilderMap',m).catch(()=>toast("This browser has no room left to save this map. Use File → Download map file."));
+  if(!bigWarned){bigWarned=true;toast('This map is very big, so it now saves in the browser database. Play, the Animator and the Game Kit need a smaller map; use File → Download map file to keep it.')}
+  return false}
+function commit(){const m=toMap(),j=JSON.stringify(m);if(j===prevJSON)return;hist.push(prevJSON);if(hist.length>50)hist.shift();fut=[];prevJSON=j;saveLocal(m);undoBtns()}
 function undoBtns(){$('undo').disabled=!hist.length;$('redo').disabled=!fut.length}
-function restore(j){const ids=sel.map(o=>partOf(o).id);prevJSON=j;loadMap(JSON.parse(j));store('mapBuilderMap',j);sel=ids.map(byId).filter(Boolean);afterSel();undoBtns()}
+function restore(j){const ids=sel.map(o=>partOf(o).id);prevJSON=j;loadMap(JSON.parse(j));saveLocal(JSON.parse(j));sel=ids.map(byId).filter(Boolean);afterSel();undoBtns()}
 $('undo').onclick=()=>{if(!hist.length)return;fut.push(prevJSON);restore(hist.pop())};
 $('redo').onclick=()=>{if(!fut.length)return;hist.push(prevJSON);restore(fut.pop())};
 function byId(id){let f=null;root.traverse(o=>{if(!f&&isPart(o)&&partOf(o).id===id)f=o});return f}
@@ -366,7 +374,7 @@ el.addEventListener('wheel',e=>{e.preventDefault();cam.position.addScaledVector(
 /* ---------- inserting ---------- */
 function placePoint(){ray.setFromCamera(new T.Vector2(0,0),cam);const h=ray.intersectObjects(pickable(),false)[0];if(h&&h.distance<120)return h.point;const p=V();if(ray.ray.intersectPlane(groundPlane,p)&&p.distanceTo(cam.position)<120)return p;return cam.position.clone().addScaledVector(camFwd(),20).setY(0)}
 function insertData(p){
-  if(countParts()+MK.count([p])>MK.LIMIT)return toast(`A map can have up to ${MK.LIMIT} parts`);
+  if(countParts()+MK.count([p])>MK.LIMIT)return toast(`A map can have up to ${MK.LIMIT.toLocaleString()} parts`);
   const at=placePoint(),s=snap||0,sn=v=>s?Math.round(v/s)*s:v;
   const o=kit.buildPart(MK.clean({parts:[p]}).parts[0],{editor:true});
   root.add(o);o.updateMatrixWorld(true);
@@ -440,7 +448,7 @@ function explorerHTML(){
   (function walk(list,depth){for(const o of list){if(!isPart(o))continue;const p=partOf(o),isG=p.shape==='Group',open=expanded.has(p.id);
     rows.push(`<li class="${sel.includes(o)?'on':''}${p.hidden?' hid':''}" data-id="${esc(p.id)}" style="padding-left:${depth*14}px">${isG?`<button class="tw" data-tw aria-label="${open?'Collapse':'Expand'} ${esc(p.name)}">${open?'▾':'▸'}</button>`:'<span class="tw"></span>'}<button class="nm" data-nm>${esc(p.name)}<small>${isG?o.children.filter(isPart).length+' parts':esc(MK.SHAPE_NAMES[p.shape])}</small></button><button class="ic" data-hide aria-pressed="${!!p.hidden}" title="Hide while building">${p.hidden?'Hidden':'Hide'}</button><button class="ic" data-lock aria-pressed="${!!p.locked}" title="Locked parts can't be clicked in the view">${p.locked?'Locked':'Lock'}</button></li>`);
     if(isG&&open)walk(o.children,depth+1)}})(root.children,0);
-  return`<p class="note">Everything in your map. Click to select, Shift-click for more, double-click to fly to it.</p><ul class="ex">${rows.join('')||'<li class="note">Nothing yet. Add something from Insert.</li>'}</ul><p class="note">${countParts()} of ${MK.LIMIT} parts used.</p>`;
+  return`<p class="note">Everything in your map. Click to select, Shift-click for more, double-click to fly to it.</p><ul class="ex">${rows.join('')||'<li class="note">Nothing yet. Add something from Insert.</li>'}</ul><p class="note">${countParts().toLocaleString()} of ${MK.LIMIT.toLocaleString()} parts used.</p>`;
 }
 function partsOf(shape,filter=()=>true){const out=[];root.traverse(o=>{const p=partOf(o);if(p&&p.shape===shape&&filter(p))out.push(p)});return out}
 const DONE_LABEL={None:'Nothing (just the dialogue)',Zone:'Player reaches a zone',Talk:'Player talks to someone',Defeat:'Player defeats enemies',Drive:'Player gets in a car',Collect:'Player picks something up',Wait:'Some time passes'};
@@ -475,7 +483,7 @@ function animateHTML(){
   <p class="note">${npcs?`The Animator can bring in the ${npcs} character${npcs>1?'s':''} on this map, standing where you put them.`:'Tip: place characters first (Insert → Game), then the Animator can bring them in where they stand.'}</p>`;
 }
 function openAnimator(i){
-  commit();store('mapBuilderMap',JSON.stringify(toMap()));
+  commit();saveLocal(toMap());
   const a=animations[i];if(!store('mapAnimEdit',JSON.stringify(a?{id:a.id,project:a.project}:{})))return toast('This browser has no room left');
   const box=document.createElement('div');box.id='animBox';box.setAttribute('role','dialog');box.setAttribute('aria-label','Animator');
   box.style.cssText='position:fixed;inset:0;z-index:70;background:var(--bg)';box.innerHTML='<iframe src="animator.html?embed=map" title="Animator" style="border:0;width:100%;height:100%;display:block"></iframe>';
@@ -599,7 +607,7 @@ function worldHTML(){
   <div class="row"><div class="lab"><span>Brightness</span><b>${Math.round(world.bright*100)}%</b></div><input type="range" data-world="bright" min=".3" max="1.8" step=".05" value="${world.bright}"></div>
   <label class="chk"><input type="checkbox" data-world="shadows" ${world.shadows?'checked':''}> Shadows</label>
   <h3>Play as</h3><select id="playAs">${playChoices().map((c,i)=>`<option value="${i}" ${i===playIdx()?'selected':''}>${esc(c.label)}</option>`).join('')}</select>
-  <p class="note">${countParts()} of ${MK.LIMIT} parts used. Your map saves itself in this browser.</p>`;
+  <p class="note">${countParts().toLocaleString()} of ${MK.LIMIT.toLocaleString()} parts used. Your map saves itself in this browser.</p>`;
 }
 const clock=t=>{const h=Math.floor(t),m=Math.round((t-h)*60);return`${(h+11)%12+1}:${String(m).padStart(2,'0')} ${h<12?'am':'pm'}`};
 /* light updates while sliders move, without rebuilding the panel */
@@ -653,6 +661,7 @@ rp.addEventListener('change',e=>{
 const newIds=p=>({...p,id:MK.uid(),children:p.children?p.children.map(newIds):undefined});
 function dup(){
   if(!sel.length)return toast('Select something to duplicate');
+  {const add=sel.reduce((k,o)=>k+MK.count([serial(o)]),0);if(countParts()+add>MK.LIMIT)return toast(`A map can have up to ${MK.LIMIT.toLocaleString()} parts. This would make ${(countParts()+add).toLocaleString()}.`)}
   const b=new T.Box3();for(const o of sel)b.expandByObject(o);const w=Math.max(snap||.5,b.max.x-b.min.x);
   const out=[];for(const o of sel){const d=newIds(serial(o));const n=kit.buildPart(MK.clean({parts:[d]}).parts[0],{editor:true});o.parent.add(n);n.position.x+=w;out.push(n)}
   select(out);commit();renderLeft();
@@ -729,7 +738,7 @@ function playChoices(){
   K.PRESETS.forEach(p=>out.push({label:p.s.name+' (sample)',c:p.s}));return out;
 }
 const playIdx=()=>Math.min(+(read('mapPlayAs')||0),playChoices().length-1);
-function goPlay(){commit();store('mapBuilderMap',JSON.stringify(toMap()));location.href='game.html?from=builder'}
+function goPlay(){commit();if(!saveLocal(toMap()))return toast("This map is too big for this browser's quick storage, so Play can't open it. Download it (File) and use it in the Game Kit or Godot.");location.href='game.html?from=builder'}
 $('playBtn').onclick=goPlay;
 
 /* ---------- files ---------- */
@@ -820,11 +829,13 @@ ShareUI.init({type:'map',noun:'map',button:$('pub'),getTitle:()=>title,getData:a
 
 /* ---------- start ---------- */
 let first=read('mapBuilderMap'),startMap=null;try{if(first)startMap=MK.clean(first)}catch(e){}
-loadMap(startMap||MK.clean(MK.TEMPLATES.Baseplate.make()));prevJSON=JSON.stringify(toMap());store('mapBuilderMap',prevJSON);
+loadMap(startMap||MK.clean(MK.TEMPLATES.Baseplate.make()));prevJSON=JSON.stringify(toMap());if(!read('mapBuilderBig'))saveLocal(toMap());
+/* a very big map saved in the browser database */
+if(read('mapBuilderBig'))MK.Store.get('mapBuilderMap').then(m=>{if(!m)return;try{loadMap(MK.clean(m));prevJSON=JSON.stringify(toMap());hist=[];fut=[];undoBtns();lookAt(V(0,0,0),60)}catch(e){}});
 if(!startMap)lookAt(V(0,0,0),30);
 setTool('move');renderLeft();renderRight();
 if(!read('mapHelpDone'))$('help').classList.add('on');
-if(!startMap&&!new URLSearchParams(location.search).get('work'))openFiles();
+if(!startMap&&!read('mapBuilderBig')&&!new URLSearchParams(location.search).get('work'))openFiles();
 }
 }
 </script>
