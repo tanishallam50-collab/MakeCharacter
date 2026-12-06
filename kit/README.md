@@ -118,6 +118,7 @@ The Character Studio format. `js/character.js` checks it with `CharacterKit.vali
   - `Pickup` (`kind`)
   - `Zone`
 - **Movable parts** have `movable: true`.
+- **Imported models** are parts with shape `Asset`, `asset: "<id>"` and a `size` the model is stretched to fill. The map's `assets: [{id, name, data}]` holds each `.glb` as a `data:` URL, and `MapKit.Assets` keeps them in the browser (IndexedDB).
 - **Checking:** `MapKit.clean(data)` checks a map.
 
 ### Animation (`project`, or a file in `assets/animations`)

@@ -63,6 +63,7 @@ The data formats are described in `README.md` (Asset formats). Key points:
 - **Maps:**
   - `parts` are a tree (shape `Group` has `children`), with `pos` and `rot` relative to the parent group.
   - Game pieces use the shapes `NPC`, `Vehicle`, `Pickup` and `Zone`.
+  - Imported `.glb` models are shape `Asset`; the files are in `map.assets` and load asynchronously (`kit.whenLoaded(obj)`).
   - `story.steps[]` can name a `cutscene`, which is an `animations[].id` in the same map.
 - **Animations:**
   - `tracks[castId][joint] = [{t, v, e}]`, plus `tracks["obj:<partId>"] = { pos, rot }` for map objects.

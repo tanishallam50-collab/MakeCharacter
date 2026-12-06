@@ -82,6 +82,12 @@ A simple building tool in the style of Roblox Studio:
 - **Parts:** block, ramp, corner ramp, cylinder, ball, cone, ring, sign (with text), light and spawn point.
 - **Materials:** 23 drawn textures: plastic, smooth, wood, planks, brick, concrete, cobblestone, slate, marble, granite, grass, sand, dirt, tiles, roof shingles, fabric, metal, diamond plate, glass, ice, water, neon and grid. Any part can have any colour, and can be made see-through.
 - **Models:** trees, pine trees, bushes, rocks, flowers, a house, a tower, stairs, a bridge, a fence, a road, a pool, a bench, a table, a chair, a lamp post and a car. Obby pieces too: platform, kill brick, jump pad, speed pad, checkpoint, finish and spinner.
+- **Your own models:** Insert → My models → **Import model (.glb)**.
+  - The model goes into the map and into **My models**, a list kept in this browser for all your maps. Move, rotate and resize it like any part; it keeps its own colours and textures and is solid in games.
+  - Map files, the Game Kit and the Godot export include the model. Publishing on the website only works while the whole map stays under about 0.9 MB, so keep models small (low-poly, small textures).
+  - Animated or compressed (Draco, meshopt) models aren't supported.
+- **Police car** (Insert → Vehicles): each door is its own group hinged at its front edge, so rotating a door swings it open (the Animator can keyframe it). The interior is simple seats, a dashboard and a steering wheel.
+- **Cop** (Insert → Game): a character in a tactical vest with an "H2O" patch, holding a pistol. Character Studio has the same look as the **Officer** sample, with Vest, Gloves, Duty belt and Flag patches under Accessories and the patch text under Extras.
 - **Templates:** Baseplate, Grass field, Obby, Small town, Furnished house, Mission and Empty sky.
 - **Furnished house:** a model with a living room, kitchen, bedroom and bathroom.
   - Its walls have real doorways and glass windows, and each room has its own lights.

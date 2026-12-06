@@ -28,7 +28,7 @@ function convex(tris, s) {
 export function shapeFor(p) {
   const s = p.size;
   switch (p.shape) {
-    case 'Block': case 'Sign': case 'Spawn': return new C.Box(new C.Vec3(s[0] / 2, s[1] / 2, s[2] / 2));
+    case 'Block': case 'Sign': case 'Spawn': case 'Asset': return new C.Box(new C.Vec3(s[0] / 2, s[1] / 2, s[2] / 2));
     case 'Wedge': case 'Corner': return convex(TRIS[p.shape], s);
     case 'Cylinder': return new C.Cylinder((s[0] + s[2]) / 4, (s[0] + s[2]) / 4, s[1], 14);
     case 'Cone': return new C.Cylinder(.02, (s[0] + s[2]) / 4, s[1], 14);

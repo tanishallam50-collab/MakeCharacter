@@ -155,7 +155,7 @@ const UI={
   Face:[{t:'seg',k:'expr',l:'Expression'},{t:'sw',k:'eye',l:'Eye colour',c:EYEC},{t:'rng',k:'eyeSize',l:'Eye size',a:.7,b:1.5,s:.01},{t:'seg',k:'lashes',l:'Eyelashes'},{t:'rng',k:'brows',l:'Eyebrow thickness',a:0,b:1,s:.01},{t:'rng',k:'nose',l:'Nose size',a:.6,b:1.6,s:.01},{t:'seg',k:'ears',l:'Ears'},{t:'sw',k:'lips',l:'Lip colour',c:LIPS},{t:'seg',k:'beard',l:'Facial hair'}],
   Hair:[{t:'seg',k:'hair',l:'Hairstyle'},{t:'rng',k:'hairLen',l:'Hair length and volume',a:0,b:1,s:.01},{t:'sw',k:'hairColor',l:'Hair colour',c:HAIRC},{t:'seg',k:'dye',l:'Two-tone dye'},{t:'sw',k:'hair2',l:'Dye colour',c:HAIRC}],
   Clothes:[{t:'seg',k:'top',l:'Top'},{t:'col',k:'topColor',l:'Main colour'},{t:'col',k:'top2',l:'Second colour (patterns, prints, scarf, cape)'},{t:'seg',k:'topPat',l:'Shirt texture'},{t:'file',k:'topImg',l:'Your own shirt texture'},{t:'text',k:'print',l:'Chest print text',max:14},{t:'h',l:'Bottoms and shoes'},{t:'seg',k:'bottom',l:'Bottom'},{t:'col',k:'bottomColor',l:'Bottom colour'},{t:'seg',k:'botPat',l:'Bottom texture'},{t:'seg',k:'shoeStyle',l:'Shoes'},{t:'col',k:'shoes',l:'Shoe colour'}],
-  Extras:[{t:'seg',k:'hat',l:'Hat'},{t:'col',k:'hatColor',l:'Hat colour'},{t:'multi',k:'acc',l:'Accessories (pick as many as you like)'},{t:'col',k:'accColor',l:'Metal and jewellery colour'},{t:'seg',k:'held',l:'Holding'}],
+  Extras:[{t:'seg',k:'hat',l:'Hat'},{t:'col',k:'hatColor',l:'Hat colour'},{t:'multi',k:'acc',l:'Accessories (pick as many as you like)'},{t:'col',k:'accColor',l:'Metal and jewellery colour'},{t:'col',k:'vestColor',l:'Vest colour'},{t:'text',k:'badge',l:'Patch text (on the vest, or the shirt without one)',max:6},{t:'seg',k:'held',l:'Holding'}],
   Scene:[{t:'seg',k:'pose',l:'Pose'},{t:'seg',k:'bg',l:'Backdrop'},{t:'seg',k:'light',l:'Lighting'}],
   Saved:[]
 };
@@ -180,7 +180,7 @@ $('tabs').innerHTML=Object.keys(UI).map(t=>`<button role="tab" id="tab-${t}" dat
 function ctl(c){
   const L=esc(c.l);
   if(c.t==='h')return`<h2>${L}</h2>`;
-  if(c.t==='text')return`<div class="row"><div class="lab"><label for="i-${c.k}">${L}</label></div><input type="text" id="i-${c.k}" data-k="${c.k}" maxlength="${c.max||40}" autocomplete="off" placeholder="${c.k==='print'?'Leave empty for none':''}"></div>`;
+  if(c.t==='text')return`<div class="row"><div class="lab"><label for="i-${c.k}">${L}</label></div><input type="text" id="i-${c.k}" data-k="${c.k}" maxlength="${c.max||40}" autocomplete="off" placeholder="${c.k==='print'||c.k==='badge'?'Leave empty for none':''}"></div>`;
   if(c.t==='rng')return`<div class="row"><div class="lab"><label for="i-${c.k}">${L}</label><b id="v-${c.k}"></b></div><input type="range" id="i-${c.k}" data-k="${c.k}" min="${c.a}" max="${c.b}" step="${c.s}"></div>`;
   if(c.t==='seg'||c.t==='multi')return`<div class="row"><div class="lab">${L}</div><div class="seg ${c.t}" data-k="${c.k}" data-t="${c.t}">${OPTS[c.k].map(o=>`<button type="button" data-v="${o}">${o}</button>`).join('')}</div></div>`;
   if(c.t==='sw')return`<div class="row"><div class="lab">${L}</div><div class="sw" data-k="${c.k}">${c.c.map(x=>`<button type="button" data-v="${x}" style="background:${x}" aria-label="${L} ${x}"></button>`).join('')}<input type="color" id="i-${c.k}" data-k="${c.k}" aria-label="Custom ${L.toLowerCase()}"></div></div>`;

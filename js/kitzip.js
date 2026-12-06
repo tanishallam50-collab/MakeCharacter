@@ -40,11 +40,21 @@
   /* editors from the website become kit pages: local three.js, the kit bridge, Studio at studio.html */
   function toKit(html) {
     let s = html;
-    for (const [from, to] of [['build/three.min.js', 'vendor/three.min.js'], ['examples/js/controls/OrbitControls.js', 'vendor/OrbitControls.js'], ['examples/js/controls/TransformControls.js', 'vendor/TransformControls.js'], ['examples/js/exporters/GLTFExporter.js', 'vendor/GLTFExporter.js']]) s = s.split(CDN + from).join(to);
+    for (const [from, to] of [['build/three.min.js', 'vendor/three.min.js'], ['examples/js/controls/OrbitControls.js', 'vendor/OrbitControls.js'], ['examples/js/controls/TransformControls.js', 'vendor/TransformControls.js'], ['examples/js/exporters/GLTFExporter.js', 'vendor/GLTFExporter.js'], ['examples/js/loaders/GLTFLoader.js', 'vendor/GLTFLoader.js']]) s = s.split(CDN + from).join(to);
     s = s.replace('<script src="js/character.js"></script>', '<script src="js/character.js"></script>\n<script src="js/kit.js"></script>');
     s = s.replace(/<script src="js\/kitzip\.js"><\/script>\n?/g, '');
     s = s.split('href="index.html"').join('href="studio.html"');
     return s;
+  }
+
+  /* imported models are kept in this browser (IndexedDB) and maps only name them; put the files back in */
+  const modelData = id => new Promise(res => { try { const r = indexedDB.open('makecharacter-models', 1); r.onupgradeneeded = () => r.result.createObjectStore('models');
+    r.onsuccess = () => { try { const q = r.result.transaction('models').objectStore('models').get(id); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } }; r.onerror = () => res(null); } catch (e) { res(null); } });
+  async function withModels(map) {
+    if (!map || !Array.isArray(map.assets) || !map.assets.length) return map;
+    const assets = [];
+    for (const a of map.assets) { if (a && a.data) { assets.push(a); continue; } const r = a && await modelData(a.id); if (r) assets.push({ id: a.id, name: a.name, data: r.data }); }
+    return { ...map, assets };
   }
 
   /* ---------- the person's assets ---------- */
@@ -68,6 +78,7 @@
         try { const full = await window.Cloud.open(w.id); if (full.data) add(type, w.title, full.data); } catch (e) {}
       }
     }
+    for (const a of out) { if (a.type === 'maps') a.data = await withModels(a.data); if (a.type === 'animations' && a.data.map) a.data = { ...a.data, map: await withModels(a.data.map) }; }
     return out;
   }
 

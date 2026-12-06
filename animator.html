@@ -987,7 +987,9 @@ $('closeMap').onclick=()=>{if(JSON.stringify(P)!==savedJSON&&!confirm('Close wit
 refresh(true);fit();setTime(0);
 if(!read('animatorHelpDone'))$('helpCard').classList.add('on');
 if(!EMBED)ShareUI.init({type:'animation',noun:'animation',button:$('pub'),getTitle:()=>P.title,
-  getData:()=>({...P,cast:P.cast.map(c=>({...c,character:K.validate(c.character,{share:true}).character||{...c.character,topImg:''}}))}),
+  getData:async()=>{const d={...P,cast:P.cast.map(c=>({...c,character:K.validate(c.character,{share:true}).character||{...c.character,topImg:''}}))};
+    /* put imported models' files back into the map, so other people see them */
+    if(d.map&&d.map.assets)d.map=await MapKit.Assets.inline(d.map);return d},
   getThumb:()=>{const was=camView;camView=true;placeShotCam(cur);applyActors(cur,0);draw();const c=document.createElement('canvas'),dpr=ren.getPixelRatio();c.width=box.w*dpr;c.height=box.h*dpr;
     c.getContext('2d').drawImage(ren.domElement,box.x*dpr,box.y*dpr,box.w*dpr,box.h*dpr,0,0,c.width,c.height);camView=was;draw();return ShareUI.thumb(c,320,180)},
   load:d=>{let o=null;try{o=cleanProject(d)}catch(e){}if(!o)return false;P=o;after();return true}});

@@ -21,8 +21,8 @@ const OPTS={
   botPat:['Plain','Denim','Stripes','Plaid','Camo','Dots'],
   shoeStyle:['Sneakers','Boots','Heels','Sandals','Barefoot'],
   hat:['None','Cap','Beanie','Top hat','Cowboy','Wizard','Crown','Beret','Party'],
-  acc:['Glasses','Sunglasses','Eye patch','Face mask','Earrings','Nose ring','Necklace','Scarf','Bow tie','Tie','Headphones','Headband','Flower','Cat ears','Horns','Halo','Backpack','Cape','Wings','Watch','Bracelets','Belt'],
-  held:['None','Sword','Wand','Coffee','Balloon','Shield','Book','Phone','Ice cream'],
+  acc:['Glasses','Sunglasses','Eye patch','Face mask','Earrings','Nose ring','Necklace','Scarf','Bow tie','Tie','Headphones','Headband','Flower','Cat ears','Horns','Halo','Backpack','Cape','Wings','Watch','Bracelets','Belt','Vest','Gloves','Duty belt','Flag patches'],
+  held:['None','Sword','Wand','Coffee','Balloon','Shield','Book','Phone','Ice cream','Pistol'],
   pose:['Stand','Wave','Hero','Walk','Cheer','Think','Point','Shrug','Dance'],
   bg:Object.keys(BGS),
   light:['Studio','Warm','Cool','Spotlight']
@@ -32,21 +32,22 @@ const DEF={name:'Mara Okafor',height:172,build:.5,chub:.25,muscle:.3,shoulders:.
   hair:'Curly',hairLen:.55,hairColor:'#1b1412',dye:'Off',hair2:'#ff5fa2',
   top:'Hoodie',topColor:'#ff4b2b',top2:'#ffffff',topPat:'Plain',topImg:'',print:'',
   bottom:'Trousers',bottomColor:'#24305e',botPat:'Denim',shoeStyle:'Sneakers',shoes:'#f4f4f4',
-  hat:'None',hatColor:'#24305e',acc:['Earrings','Headphones'],accColor:'#e8b33d',held:'Coffee',
+  hat:'None',hatColor:'#24305e',acc:['Earrings','Headphones'],accColor:'#e8b33d',vestColor:'#4b6276',badge:'',held:'Coffee',
   pose:'Hero',bg:'Studio',light:'Studio'};
 const PRESETS=[
   {label:'Mara',s:DEF},
   {label:'Theo',s:{name:'Theo Lindqvist',height:186,build:.62,chub:.1,muscle:.7,shoulders:.75,hips:.4,legs:1.04,arms:1,head:.98,neck:1.05,skin:'#f6dccb',skinx:['Scar'],expr:'Smirk',eye:'#3a6e9e',eyeSize:.95,lashes:'Short',brows:.8,nose:1.1,ears:'Normal',lips:'#b5545a',beard:'Full',hair:'Side swoop',hairLen:.4,hairColor:'#d9b26f',dye:'Off',hair2:'#ffffff',top:'Jacket',topColor:'#2f5d4b',top2:'#f1e2b4',topPat:'Plain',topImg:'',print:'',bottom:'Trousers',bottomColor:'#c9b99a',botPat:'Plain',shoeStyle:'Boots',shoes:'#5a3522',hat:'None',hatColor:'#5a3522',acc:['Watch','Backpack','Belt'],accColor:'#c9c9c9',held:'Sword',pose:'Walk',bg:'Forest',light:'Warm'}},
   {label:'Yui',s:{name:'Yui Tanaka',height:158,build:.3,chub:.15,muscle:.1,shoulders:.3,hips:.5,legs:1.02,arms:1,head:1.1,neck:1,skin:'#eac0a2',skinx:['Blush'],expr:'Wink',eye:'#1d1d1d',eyeSize:1.2,lashes:'Dramatic',brows:.3,nose:.8,ears:'Small',lips:'#d9737a',beard:'None',hair:'Space buns',hairLen:.6,hairColor:'#1b1412',dye:'Lengths',hair2:'#ff5fa2',top:'Tee',topColor:'#ffd23f',top2:'#4a6cff',topPat:'Stars',topImg:'',print:'',bottom:'Skirt',bottomColor:'#4a6cff',botPat:'Plaid',shoeStyle:'Sneakers',shoes:'#ffffff',hat:'None',hatColor:'#ff5fa2',acc:['Cat ears','Bracelets'],accColor:'#ff5fa2',held:'Balloon',pose:'Wave',bg:'Blush',light:'Studio'}},
-  {label:'Rex',s:{name:'Rex Volta',height:190,build:.85,chub:.75,muscle:.5,shoulders:.85,hips:.7,legs:.95,arms:1.05,head:.95,neck:.85,skin:'#5a3522',skinx:['Face paint','Arm tattoo'],expr:'Grin',eye:'#e8b33d',eyeSize:1,lashes:'Short',brows:.9,nose:1.2,ears:'Big',lips:'#5d4037',beard:'Goatee',hair:'Mohawk',hairLen:.8,hairColor:'#2fbf71',dye:'Lengths',hair2:'#e8b33d',top:'Tank',topColor:'#1b1412',top2:'#ff4b2b',topPat:'Plain',topImg:'',print:'ROCK',bottom:'Shorts',bottomColor:'#3b3b3b',botPat:'Camo',shoeStyle:'Boots',shoes:'#1b1412',hat:'None',hatColor:'#1b1412',acc:['Sunglasses','Necklace','Nose ring','Bracelets'],accColor:'#c9c9c9',held:'None',pose:'Cheer',bg:'Night',light:'Spotlight'}}
+  {label:'Rex',s:{name:'Rex Volta',height:190,build:.85,chub:.75,muscle:.5,shoulders:.85,hips:.7,legs:.95,arms:1.05,head:.95,neck:.85,skin:'#5a3522',skinx:['Face paint','Arm tattoo'],expr:'Grin',eye:'#e8b33d',eyeSize:1,lashes:'Short',brows:.9,nose:1.2,ears:'Big',lips:'#5d4037',beard:'Goatee',hair:'Mohawk',hairLen:.8,hairColor:'#2fbf71',dye:'Lengths',hair2:'#e8b33d',top:'Tank',topColor:'#1b1412',top2:'#ff4b2b',topPat:'Plain',topImg:'',print:'ROCK',bottom:'Shorts',bottomColor:'#3b3b3b',botPat:'Camo',shoeStyle:'Boots',shoes:'#1b1412',hat:'None',hatColor:'#1b1412',acc:['Sunglasses','Necklace','Nose ring','Bracelets'],accColor:'#c9c9c9',held:'None',pose:'Cheer',bg:'Night',light:'Spotlight'}},
+  {label:'Officer',s:{...DEF,name:'Officer',height:182,build:.6,chub:.15,muscle:.55,shoulders:.65,hips:.45,skin:'#eac0a2',skinx:[],expr:'Neutral',eye:'#4a2e1c',lashes:'Short',brows:.7,beard:'None',hair:'Buzz',hairLen:.3,hairColor:'#1b1412',top:'Long sleeve',topColor:'#5d7a92',top2:'#3f5366',topPat:'Plain',topImg:'',print:'',bottom:'Trousers',bottomColor:'#4f667b',botPat:'Plain',shoeStyle:'Boots',shoes:'#1d1f22',hat:'None',acc:['Vest','Gloves','Duty belt','Flag patches'],accColor:'#c9c9c9',vestColor:'#4b6276',badge:'H2O',held:'Pistol',pose:'Stand',bg:'Slate',light:'Studio'}}
 ];
 
 const REPO='tanishallam50-collab/makecharacter';
 const RANGES={height:[140,210],build:[0,1],chub:[0,1],muscle:[0,1],shoulders:[0,1],hips:[0,1],legs:[.85,1.15],arms:[.88,1.12],head:[.85,1.25],neck:[.6,1.5],eyeSize:[.7,1.5],brows:[0,1],nose:[.6,1.6],hairLen:[0,1]};
-const COLORS=['skin','eye','lips','hairColor','hair2','topColor','top2','bottomColor','shoes','hatColor','accColor'];
+const COLORS=['skin','eye','lips','hairColor','hair2','topColor','top2','bottomColor','shoes','hatColor','accColor','vestColor'];
 const ENUMS=['expr','lashes','ears','beard','hair','dye','top','topPat','bottom','botPat','shoeStyle','hat','held','pose','bg','light'];
 const LISTS=['acc','skinx'];
-const TEXTS={name:40,print:14};
+const TEXTS={name:40,print:14,badge:6};
 const clone=o=>JSON.parse(JSON.stringify(o));
 const fix=o=>{const s={...clone(DEF),...(o&&typeof o==='object'?o:{})};for(const k of LISTS)if(!Array.isArray(s[k]))s[k]=[];return s};
 const plain=s=>String(s).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ');
@@ -87,6 +88,22 @@ function create(T){
   const shade=(c,a)=>{const x=new T.Color(c);x.offsetHSL(0,0,a);return'#'+x.getHexString()};
   function star(g,x,y,r){g.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,q=i%2?r*.45:r;g.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q)}g.fill()}
   function cover(g,im,x,y,w,h){const s=Math.max(w/im.width,h/im.height);g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.drawImage(im,x+(w-im.width*s)/2,y+(h-im.height*s)/2,im.width*s,im.height*s);g.restore()}
+  /* a small canvas texture, cached by key */
+  function ctex(key,w,h,draw){if(TX[key])return TX[key];const cv=document.createElement('canvas');cv.width=w;cv.height=h;draw(cv.getContext('2d'),w,h);
+    const t=new T.CanvasTexture(cv);t.encoding=T.sRGBEncoding;t.anisotropy=4;return TX[key]=t}
+  const shadeHex=(hex,k)=>'#'+[16,8,0].map(b=>Math.max(0,Math.min(255,Math.round((parseInt(hex.slice(1),16)>>b&255)*k))).toString(16).padStart(2,'0')).join('');
+  /* the vest wraps a cylinder whose seam is on the wearer's right side: u .25 is the back, .75 the front */
+  function vestTex(col,badge){return ctex('vest|'+col+'|'+badge,1024,384,(g,W,H)=>{
+    g.fillStyle=col;g.fillRect(0,0,W,H);
+    g.fillStyle=shadeHex(col,.72);for(let r=0;r<6;r++){const y=H*.36+r*H*.095;for(const c of [.25,.75]){g.fillRect(W*(c-.17),y,W*.34,H*.045)}}
+    g.fillStyle=shadeHex(col,.82);for(const c of [.25,.75])for(let x=-3;x<=3;x++)g.fillRect(W*(c+x*.05)-2,H*.36,4,H*.57);
+    const patch=(cx,cy,pw,ph,font)=>{g.fillStyle='#f4f4f2';g.fillRect(cx-pw/2,cy-ph/2,pw,ph);g.strokeStyle='#1d1f22';g.lineWidth=3;g.strokeRect(cx-pw/2+4,cy-ph/2+4,pw-8,ph-8);
+      if(badge){g.fillStyle='#141414';g.font=`700 ${font}px Arial,Helvetica,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(badge,cx,cy+font*.04,pw-14)}};
+    patch(W*.25,H*.2,W*.2,H*.22,H*.15);
+    patch(W*.835,H*.2,W*.085,H*.12,H*.075);
+  })}
+  function flagTex(){return ctex('flag',96,60,(g,W,H)=>{const r='#7d3b3b',w='#c9c4b8';for(let i=0;i<7;i++){g.fillStyle=i%2?w:r;g.fillRect(0,i*H/7,W,H/7+1)}
+    g.fillStyle='#2f3d55';g.fillRect(0,0,W*.42,H*4/7);g.fillStyle=w;for(let y=0;y<4;y++)for(let x=0;x<5;x++)g.fillRect(4+x*7.5,3+y*8,2,2)})}
   function tex(kind,c1,c2,text,img){
     const key=[kind,c1,c2,text,kind==='My image'&&img?img.src.length+(img.complete?'y':'n'):0].join('|');if(TX[key])return TX[key];
     const cv=document.createElement('canvas');cv.width=512;cv.height=256;const g=cv.getContext('2d');
@@ -167,7 +184,7 @@ function create(T){
     tg.add(mesh(new T.SphereGeometry(tr,40,14,0,Math.PI*2,Math.PI/2,Math.PI/2),crop?skin:slvM,[0,-Lc/2,0]));
     if(crop)tg.add(mesh(new T.CylinderGeometry(tr*1.02,tr*1.02,Lc*.5,40),topM,[0,Lc/4,0]));
     const br=.09+ch*.08,bellyZ=ch>.05?br*.38:0;
-    if(ch>.05){const b=mesh(sph(br,24,16),crop?skin:slvM,[0,1.08,front-br*.62]);b.scale.set(1.25,1,1);ub.add(b)}
+    if(ch>.05&&!A.has('Vest')){const b=mesh(sph(br,24,16),crop?skin:slvM,[0,1.08,front-br*.62]);b.scale.set(1.25,1,1);ub.add(b)}
     if(mu>.4){for(const sd of [-1,1]){const p=mesh(sph(.065*(mu+.3),20,14),slvM,[sd*.065*sh,1.33,front-.04]);p.scale.set(1.2,.8,.6);ub.add(p)}}
     if(st.top==='Hoodie'){const hood=mesh(new T.TorusGeometry(.09,.045,12,24),slvM,[0,1.47,-.05]);hood.rotation.x=Math.PI/2.4;ub.add(hood);
       for(const sd of [-1,1])ub.add(mesh(new T.CylinderGeometry(.004,.004,.12,6),fab,[sd*.03,1.36,front+.01]))}
@@ -183,8 +200,9 @@ function create(T){
     for(const sd of [-1,1]){
       const up=limb(ub,[sd*.2*sh*w*.95*(1+ch*.06),1.4,0],ar,.29*al,armUp,ar*.82,ar*(1+mu*.25));
       const lo=limb(up.end,[0,0,0],ar*.84,.26*al,armLo,ar*.68);
-      const hand=mesh(sph(.045,16,12),skin,[0,-.03,0]);hand.scale.set(.8,1.2,.55);lo.end.add(hand);
+      const hand=mesh(sph(.045,16,12),A.has('Gloves')?M('#1d1f22',.75):skin,[0,-.03,0]);hand.scale.set(.8,1.2,.55);lo.end.add(hand);
       rig[sd<0?'lA':'rA']=up;rig[sd<0?'lE':'rE']=lo;
+      if(A.has('Flag patches')){const f=mesh(new T.PlaneGeometry(.07,.045),new T.MeshStandardMaterial({map:flagTex(),roughness:.9}),[sd*ar*1.03,-.08,0]);f.rotation.y=sd*Math.PI/2;f.castShadow=false;up.piv.add(f)}
       if(sd<0&&X.has('Arm tattoo')){const tt=mesh(new T.TorusGeometry(ar*.98,.008,6,24),M('#1c2b4a',.6),[0,-.12*al,0]);tt.rotation.x=Math.PI/2;up.piv.add(tt);const t2=tt.clone();t2.position.y=-.15*al;up.piv.add(t2)}
     }
     if(A.has('Watch')){const wt=mesh(new T.TorusGeometry(ar*.75,.01,8,20),M('#222',.5),[0,.03,0]);wt.rotation.x=Math.PI/2;rig.lE.end.add(wt);const fc=mesh(new T.CylinderGeometry(.016,.016,.008,16),acc,[0,.03,ar*.8]);fc.rotation.x=Math.PI/2;rig.lE.end.add(fc)}
@@ -194,6 +212,17 @@ function create(T){
     if(A.has('Scarf')){const s=mesh(new T.TorusGeometry(.068,.032,10,24),fab,[0,1.47,0]);s.rotation.x=Math.PI/2;ub.add(s);const tl=mesh(new T.BoxGeometry(.05,.2,.02),fab,[.04,1.34,front+.02]);tl.rotation.z=.08;ub.add(tl)}
     if(A.has('Bow tie')){for(const sd of [-1,1]){const c=mesh(new T.ConeGeometry(.02,.035,4),fab,[sd*.018,1.445,front*.75+.03]);c.rotation.z=sd*Math.PI/2;ub.add(c)}ub.add(mesh(sph(.009,8,6),fab,[0,1.445,front*.75+.035]))}
     if(A.has('Tie')){const t=mesh(new T.BoxGeometry(.035,.26,.01),fab,[0,1.3,front+.008]);ub.add(t);ub.add(mesh(new T.BoxGeometry(.025,.025,.015),fab,[0,1.43,front*.8+.02]))}
+    const badge=st.badge.trim().slice(0,6);
+    if(A.has('Vest')){const vc=st.vestColor,vm=new T.MeshStandardMaterial({map:vestTex(vc,badge),roughness:.85}),plain=M(vc,.85);
+      const vh=Lc+tr*.85,vy=-tr*.1,v=mesh(new T.CylinderGeometry(tr*1.1,tr*1.13,vh,40,1,false,Math.PI/2),[vm,plain,plain],[0,vy,0]);tg.add(v);
+      for(const sd of [-1,1]){const strap=mesh(new T.BoxGeometry(.055,.03,tr*2.15),plain,[sd*.075,vy+vh/2+tr*.1,0]);tg.add(strap)}
+      const side=mesh(new T.BoxGeometry(.03,.07,tr*1.4),M(shadeHex(vc,.7),.85),[0,0,0]);for(const sd of [-1,1]){const s2=side.clone();s2.position.set(sd*tr*1.1,vy-vh*.15,0);tg.add(s2)}}
+    else if(badge){const pt=ctex('patch|'+badge,256,128,(g,W,H)=>{g.fillStyle='#f4f4f2';g.fillRect(0,0,W,H);g.fillStyle='#141414';g.font='700 80px Arial,Helvetica,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(badge,W/2,H/2+3,W-16)});
+      const pp=mesh(new T.PlaneGeometry(.08,.04),new T.MeshStandardMaterial({map:pt,roughness:.9}),[.07*sh,1.34,front+.012]);pp.castShadow=false;ub.add(pp)}
+    if(A.has('Duty belt')){const bm=M('#1d1f22',.6),b=mesh(new T.TorusGeometry(pr*1.08,.024,8,32),bm,[0,.99,0]);b.rotation.x=Math.PI/2;b.scale.set(1.05,.65,1);ub.add(b);
+      ub.add(mesh(new T.BoxGeometry(.05,.035,.012),acc,[0,.99,pr*.7+.018]));
+      const hol=mesh(new T.BoxGeometry(.045,.14,.075),bm,[-pr*1.1,.93,.02]);hol.rotation.z=.08;ub.add(hol);
+      for(const x of [-.06,.06,pr*1.05])ub.add(mesh(new T.BoxGeometry(.045,.055,.035),bm,[x,.985,x===pr*1.05?.02:pr*.66+.02]))}
     if(A.has('Belt')){const b=mesh(new T.TorusGeometry(pr*1.06,.014,8,32),M('#2a1d16',.5),[0,.99,0]);b.rotation.x=Math.PI/2;b.scale.set(1.05,.65,1);ub.add(b);ub.add(mesh(new T.BoxGeometry(.04,.03,.01),acc,[0,.99,pr*.7+.01]))}
     if(A.has('Backpack')){const bp=mesh(cap(.1*w,.14),fab,[0,1.22,-front-.06]);bp.scale.set(1.25,1,.55);ub.add(bp);
       for(const sd of [-1,1])ub.add(mesh(new T.BoxGeometry(.025,.3,.012),M(shade(st.top2,-.2),.8),[sd*.075*sh,1.3,front+bellyZ*.3+.004]))}
@@ -334,6 +363,9 @@ function create(T){
     if(HI==='Coffee'){hand.add(mesh(new T.CylinderGeometry(.03,.024,.09,20),M('#f4efe6',.7),[0,0,.03]));hand.add(mesh(new T.CylinderGeometry(.031,.031,.012,20),M(st.topColor,.6),[0,.05,.03]));hand.add(mesh(new T.CylinderGeometry(.0305,.0285,.03,20),M('#a67c52',.8),[0,0,.03]))}
     if(HI==='Shield'){const s=mesh(new T.CylinderGeometry(.16,.16,.02,40),M(st.top2,.4,.3),[0,0,0]);s.rotation.z=Math.PI/2;const g=new T.Group();g.position.set(-.035,0,0);g.add(s);const b=mesh(sph(.03,12,8),acc,[-.012,0,0]);b.scale.x=.5;g.add(b);rig.lE.end.add(g)}
     if(HI==='Book'){const b=mesh(new T.BoxGeometry(.03,.17,.13),M(st.top2,.6),[0,-.02,.04]);hand.add(b);hand.add(mesh(new T.BoxGeometry(.026,.16,.122),M('#f7f1e1',.9),[0,-.02,.044]))}
+    if(HI==='Pistol'){const gm=M('#1d1f22',.45,.4),g=new T.Group();hand.add(g);
+      g.add(mesh(new T.BoxGeometry(.026,.036,.17),gm,[0,.0,.055]));const grip=mesh(new T.BoxGeometry(.024,.085,.036),gm,[0,-.04,-.005]);grip.rotation.x=-.25;g.add(grip);
+      g.add(mesh(new T.BoxGeometry(.006,.03,.03),gm,[0,-.028,.03]))}
     if(HI==='Phone'){const p=mesh(new T.BoxGeometry(.012,.13,.065),M('#16181f',.3),[.01,-.02,.03]);hand.add(p)}
     if(HI==='Ice cream'){const g=new T.Group();g.rotation.x=-.2;g.position.z=.03;hand.add(g);const c=mesh(new T.ConeGeometry(.03,.1,16),M('#d9a35b',.8),[0,-.01,0]);c.rotation.x=Math.PI;g.add(c);g.add(mesh(sph(.034,16,12),M('#ffb3c7',.6),[0,.05,0]));g.add(mesh(sph(.03,16,12),M('#7a4a30',.6),[0,.1,0]))}
     if(HI==='Balloon'){const bm=new T.MeshStandardMaterial({color:lin(st.top2),roughness:.25});const ball=mesh(sph(.16,32,24),bm,[.5,2.05,.05]);ball.scale.y=1.18;fig.add(ball);ball.add(mesh(new T.ConeGeometry(.02,.03,8),bm,[0,-.145,0]));

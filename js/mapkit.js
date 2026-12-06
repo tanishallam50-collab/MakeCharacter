@@ -8,8 +8,8 @@
    MapKit.create(THREE) -> {buildPart, buildMap, lighting, skyTexture, thumbnail, dispose} */
 (function (root) {
   const SHAPES = ['Block', 'Wedge', 'Corner', 'Cylinder', 'Ball', 'Cone', 'Ring', 'Sign', 'Light', 'Spawn'];
-  const SHAPE_NAMES = { Block: 'Block', Wedge: 'Ramp', Corner: 'Corner ramp', Cylinder: 'Cylinder', Ball: 'Ball', Cone: 'Cone', Ring: 'Ring', Sign: 'Sign', Light: 'Light', Spawn: 'Spawn point', Group: 'Model' };
-  const SHAPE_SIZE = { Block: [4, 1, 2], Wedge: [4, 2, 4], Corner: [4, 2, 4], Cylinder: [2, 2, 2], Ball: [2, 2, 2], Cone: [2, 3, 2], Ring: [3, 3, .6], Sign: [4, 2, .3], Light: [.5, .5, .5], Spawn: [4, .4, 4] };
+  const SHAPE_NAMES = { Block: 'Block', Wedge: 'Ramp', Corner: 'Corner ramp', Cylinder: 'Cylinder', Ball: 'Ball', Cone: 'Cone', Ring: 'Ring', Sign: 'Sign', Light: 'Light', Spawn: 'Spawn point', Group: 'Model', Asset: 'Imported model' };
+  const SHAPE_SIZE = { Block: [4, 1, 2], Wedge: [4, 2, 4], Corner: [4, 2, 4], Cylinder: [2, 2, 2], Ball: [2, 2, 2], Cone: [2, 3, 2], Ring: [3, 3, .6], Sign: [4, 2, .3], Light: [.5, .5, .5], Spawn: [4, .4, 4], Asset: [2, 2, 2] };
   /* c default colour, r roughness, m metalness, o opacity, tile metres per texture repeat */
   const MATS = {
     Plastic: { c: '#a3a2a5', r: .55 }, Smooth: { c: '#e4e4e4', r: .18 },
@@ -47,7 +47,7 @@
   const VEHICLES = { Car: { size: [2.2, 1.5, 4.4], top: 28 }, Truck: { size: [2.7, 2.5, 6.2], top: 22 }, Kart: { size: [1.5, .9, 2.4], top: 24 } };
   const STEP_DONE = ['None', 'Zone', 'Talk', 'Defeat', 'Drive', 'Collect', 'Wait'];
   const STEP_HELP = { None: 'Goes straight on to the next step after the dialogue.', Zone: 'The player walks or drives into a zone.', Talk: 'The player talks to a character (E).', Defeat: 'The player defeats an enemy, or all enemies.', Drive: 'The player gets into a car.', Collect: 'The player picks up a pickup.', Wait: 'A number of seconds goes by.' };
-  const NOT_MOVABLE = ['Light', 'Spawn', 'Zone', 'NPC', 'Vehicle', 'Pickup', 'Ring'];
+  const NOT_MOVABLE = ['Light', 'Spawn', 'Zone', 'NPC', 'Vehicle', 'Pickup', 'Ring', 'Asset'];
   function cleanStory(o) {
     const s = o && typeof o === 'object' ? o : {};
     const steps = (Array.isArray(s.steps) ? s.steps : []).slice(0, 40).map(t => {
@@ -59,6 +59,44 @@
     return { steps, end: str(s.end, 160).trim() };
   }
 
+  /* ---------- imported models (.glb) ----------
+     A part {shape:'Asset', asset:'<id>', size} shows the model with that id, stretched to fill size.
+     map.assets = [{id, name, data}] carries the files (data is a data: URL of the .glb), so a map file is
+     complete on its own. Editors keep the files in this browser (IndexedDB) and save maps without data. */
+  const ASSET_ID = /^[a-f0-9]{16}$/, ASSET_DATA = /^data:model\/gltf-binary;base64,[A-Za-z0-9+/=]+$/;
+  const ASSET_MAX = 20 * 1024 * 1024, ASSETS_PER_MAP = 30;
+  const assetMem = {};
+  const assetIds = parts => { const out = new Set(); (function walk(l) { for (const p of l) { if (p.shape === 'Asset') out.add(p.asset); if (p.children) walk(p.children); } })(parts); return out; };
+  function cleanAssets(list, parts) {
+    const used = assetIds(parts), out = [], seen = new Set();
+    for (const a of Array.isArray(list) ? list : []) {
+      if (!a || !ASSET_ID.test(a.id) || seen.has(a.id) || !used.has(a.id) || out.length >= ASSETS_PER_MAP) continue;
+      seen.add(a.id);
+      const x = { id: a.id, name: str(a.name, 60).trim() || 'Model' };
+      if (typeof a.data === 'string' && a.data.length <= ASSET_MAX * 1.37 && ASSET_DATA.test(a.data)) { x.data = a.data; if (!assetMem[a.id]) assetMem[a.id] = { name: x.name, data: a.data }; }
+      out.push(x);
+    }
+    for (const id of used) if (!seen.has(id)) out.push({ id, name: 'Model' });
+    return out;
+  }
+  let dbp = null;
+  const db = () => dbp || (dbp = new Promise((res, rej) => { if (typeof indexedDB === 'undefined') return rej(new Error('No storage')); const r = indexedDB.open('makecharacter-models', 1); r.onupgradeneeded = () => r.result.createObjectStore('models'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const dbDo = (mode, fn) => db().then(d => new Promise((res, rej) => { const q = fn(d.transaction('models', mode).objectStore('models')); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }));
+  const Assets = {
+    ID: ASSET_ID, MAX: ASSET_MAX,
+    /* keep a model in memory and in this browser */
+    async add(id, name, data) { if (!ASSET_ID.test(id) || !ASSET_DATA.test(data)) throw new Error("That isn't a .glb model."); assetMem[id] = { name, data }; try { await dbDo('readwrite', s => s.put({ name, data }, id)); } catch (e) { } },
+    async get(id) { if (assetMem[id]) return assetMem[id]; try { const r = await dbDo('readonly', s => s.get(id)); if (r) assetMem[id] = r; return r || null; } catch (e) { return null; } },
+    data: id => assetMem[id] ? assetMem[id].data : null,
+    /* store every model a (checked) map carries, so maps saved without data still open here */
+    async keep(map) { for (const a of map.assets || []) if (a.data) await Assets.add(a.id, a.name, a.data); },
+    /* the map with the .glb data put back in, for downloads and publishing; missing models are left out */
+    async inline(map) { const m = JSON.parse(JSON.stringify(map)); const list = []; for (const a of m.assets || []) { const r = await Assets.get(a.id); if (r) list.push({ id: a.id, name: a.name, data: r.data }); } if (list.length) m.assets = list; else delete m.assets; return m; },
+    /* the map without data, for saving in the browser */
+    strip(map) { const m = { ...map }; if (m.assets) m.assets = m.assets.map(a => ({ id: a.id, name: a.name })); return m; },
+    async idOf(bytes) { const h = await crypto.subtle.digest('SHA-256', bytes); return [...new Uint8Array(h)].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join(''); }
+  };
+
   /* ---------- checking ---------- */
   let n = 0; const uid = () => 'p' + Date.now().toString(36) + (n++).toString(36);
   const num = (v, lo, hi, d) => typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
@@ -67,7 +105,7 @@
   const hex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null;
   function cleanPart(o, depth, count) {
     if (!o || typeof o !== 'object' || count.n >= LIMIT) return null;
-    const shape = o.shape === 'Group' ? 'Group' : SHAPES.includes(o.shape) || GAME_SHAPES.includes(o.shape) ? o.shape : null;
+    const shape = o.shape === 'Group' ? 'Group' : SHAPES.includes(o.shape) || GAME_SHAPES.includes(o.shape) || o.shape === 'Asset' && ASSET_ID.test(o.asset) ? o.shape : null;
     if (!shape) return null;
     if (shape === 'NPC' && count.npc >= 80 || shape === 'Vehicle' && count.veh >= 30) return null;
     count.n++; if (shape === 'NPC') count.npc = (count.npc || 0) + 1; if (shape === 'Vehicle') count.veh = (count.veh || 0) + 1;
@@ -104,6 +142,7 @@
     if (shape === 'Vehicle') { p.kind = VEHICLES[o.kind] ? o.kind : 'Car'; p.size = [...VEHICLES[p.kind].size]; p.top = Math.round(num(o.top, 8, 60, VEHICLES[p.kind].top)); }
     if (shape === 'Pickup') { p.kind = PICKUPS.includes(o.kind) ? o.kind : 'Health'; p.size = [...SHAPE_SIZE.Pickup]; }
     if (shape === 'Zone') { p.collide = false; }
+    if (shape === 'Asset') p.asset = o.asset;
     return p;
   }
   /* animations made in the Animator for this map; the Animator checks them fully when it opens one */
@@ -122,6 +161,7 @@
     const map = { v: 1, title: str(o.title, 60).trim() || 'My map',
       world: { sky: SKIES[w.sky] ? w.sky : 'Day', time: +num(w.time, 0, 24, 14).toFixed(2), fog: +num(w.fog, 0, 1, .15).toFixed(2), shadows: w.shadows !== false, bright: +num(w.bright, .2, 2, 1).toFixed(2) },
       parts: o.parts.map(p => cleanPart(p, 0, count)).filter(Boolean), story: cleanStory(o.story), animations: cleanAnimations(o.animations) };
+    const assets = cleanAssets(o.assets, map.parts); if (assets.length) map.assets = assets;
     const seen = new Set();
     (function walk(list) { for (const p of list) { while (seen.has(p.id)) p.id = uid(); seen.add(p.id); if (p.children) walk(p.children); } })(map.parts);
     return map;
@@ -163,6 +203,45 @@
       P('Block', [0, 1.25, .82], [1.7, .5, .05], '#bfe3f2', 'Glass', { name: 'Windscreen' }),
       ...[[-1, 1.3], [1, 1.3], [-1, -1.3], [1, -1.3]].map(([x, z]) => P('Cylinder', [x, .4, z], [.8, .3, .8], '#222222', 'Plastic', { name: 'Wheel', rot: [0, 0, Math.PI / 2] })),
       P('Block', [-.6, .75, 2.01], [.4, .2, .05], '#fff6d0', 'Neon', { name: 'Headlight' }), P('Block', [.6, .75, 2.01], [.4, .2, .05], '#fff6d0', 'Neon', { name: 'Headlight' })],
+    /* faces +z. Each door is a group whose centre is its hinge, so rotating the group swings the door open */
+    'Police car': () => {
+      const K = '#1d1f22', W = '#f2f2f2', NC = { collide: false };
+      const door = (name, side, hz, len, sign) => G(name, [
+        P('Block', [0, .85, -len / 2], [.08, .6, len], W, 'Smooth', { name: 'Panel' }),
+        P('Block', [0, 1.38, -len / 2], [.05, .45, len * .92], '#9fb4c2', 'Glass', { name: 'Window', collide: false }),
+        P('Block', [side * .05, 1.02, -len + .18], [.04, .05, .18], K, 'Metal', { name: 'Handle', collide: false }),
+        ...(sign ? [P('Sign', [side * .045, .85, -len / 2], [.95, .26, .02], W, 'Smooth', { name: 'Police sign', text: 'POLICE', rot: [0, side * Math.PI / 2, 0], collide: false })] : [])
+      ], [side * .99, 0, hz]);
+      return [
+        P('Block', [0, .55, 0], [2, .4, 4.6], K, 'Smooth', { name: 'Chassis' }),
+        P('Block', [0, .9, 1.65], [2, .4, 1.3], K, 'Smooth', { name: 'Hood' }),
+        P('Block', [0, .9, -1.75], [2, .4, 1.1], K, 'Smooth', { name: 'Trunk' }),
+        P('Block', [0, .77, -.1], [1.9, .06, 2.4], '#3a3c40', 'Fabric', { name: 'Floor' }),
+        P('Block', [0, 1.38, 1.13], [1.88, .55, .05], '#9fb4c2', 'Glass', { name: 'Windscreen', rot: [-.55, 0, 0], collide: false }),
+        P('Block', [0, 1.38, -1.33], [1.88, .55, .05], '#9fb4c2', 'Glass', { name: 'Rear window', rot: [.55, 0, 0], collide: false }),
+        P('Block', [0, 1.64, -.1], [1.92, .08, 2.2], W, 'Smooth', { name: 'Roof' }),
+        ...[[1, -1], [1, 1], [-1, -1], [-1, 1]].map(([zz, x]) => P('Block', [x * .97, 1.38, zz > 0 ? .98 : -1.18], [.07, .5, .08], K, 'Smooth', { name: 'Pillar' })),
+        P('Block', [.97, 1.38, -.09], [.07, .5, .08], K, 'Smooth', { name: 'Pillar' }), P('Block', [-.97, 1.38, -.09], [.07, .5, .08], K, 'Smooth', { name: 'Pillar' }),
+        P('Block', [0, 1.73, -.1], [1.4, .1, .32], '#2a2b30', 'Metal', { name: 'Light bar' }),
+        P('Block', [.37, 1.81, -.1], [.62, .1, .28], '#ff2a2a', 'Neon', { name: 'Red light', collide: false }),
+        P('Block', [-.37, 1.81, -.1], [.62, .1, .28], '#2a6bff', 'Neon', { name: 'Blue light', collide: false }),
+        door('Driver door', 1, 1.0, 1.08, true), door('Passenger door', -1, 1.0, 1.08, true),
+        door('Rear left door', 1, -.12, 1.05, false), door('Rear right door', -1, -.12, 1.05, false),
+        ...[[1, 1.5], [-1, 1.5], [1, -1.5], [-1, -1.5]].flatMap(([x, z]) => [P('Cylinder', [x * .93, .38, z], [.76, .28, .76], '#161616', 'Plastic', { name: 'Wheel', rot: [0, 0, Math.PI / 2] }), P('Cylinder', [x * 1.02, .38, z], [.42, .12, .42], '#b8bcc2', 'Metal', { name: 'Hubcap', rot: [0, 0, Math.PI / 2], collide: false })]),
+        P('Block', [-.62, .85, 2.31], [.42, .16, .04], '#fff6d0', 'Neon', { name: 'Headlight', collide: false }), P('Block', [.62, .85, 2.31], [.42, .16, .04], '#fff6d0', 'Neon', { name: 'Headlight', collide: false }),
+        P('Block', [-.66, .88, -2.31], [.36, .14, .04], '#d61f1f', 'Neon', { name: 'Tail light', collide: false }), P('Block', [.66, .88, -2.31], [.36, .14, .04], '#d61f1f', 'Neon', { name: 'Tail light', collide: false }),
+        P('Block', [0, .58, 2.42], [1.4, .32, .1], K, 'Metal', { name: 'Push bar' }),
+        G('Interior', [
+          ...[.45, -.45].flatMap(x => [P('Block', [x, .95, .3], [.58, .16, .6], '#2a2b30', 'Fabric', { name: 'Seat', ...NC }), P('Block', [x, 1.27, -.02], [.58, .6, .12], '#2a2b30', 'Fabric', { name: 'Seat back', rot: [-.15, 0, 0], ...NC })]),
+          P('Block', [0, .95, -.78], [1.6, .16, .55], '#2a2b30', 'Fabric', { name: 'Back seat', ...NC }),
+          P('Block', [0, 1.25, -1.08], [1.6, .58, .12], '#2a2b30', 'Fabric', { name: 'Back seat back', rot: [-.12, 0, 0], ...NC }),
+          P('Block', [0, 1.1, .86], [1.84, .22, .36], '#26282c', 'Plastic', { name: 'Dashboard', ...NC }),
+          P('Ring', [.45, 1.25, .64], [.36, .36, .05], '#161616', 'Plastic', { name: 'Steering wheel', rot: [-.45, 0, 0], ...NC }),
+          P('Block', [0, .95, .3], [.2, .2, .62], '#26282c', 'Plastic', { name: 'Console', ...NC }),
+          P('Block', [0, 1.3, -.32], [1.7, .55, .03], '#8c9196', 'Glass', { name: 'Partition', ...NC })
+        ])
+      ];
+    },
     Road: () => [P('Block', [0, .05, 0], [5, .1, 20], '#3b3d42', 'Concrete', { name: 'Road' }), ...[-7.5, -2.5, 2.5, 7.5].map(z => P('Block', [0, .11, z], [.2, .02, 2.5], '#f2f2f2', 'Plastic', { name: 'Line', collide: false }))],
     Pool: () => [P('Block', [0, .3, 0], [8, .6, 8], '#2e86c1', 'Water', { name: 'Water', collide: false }), P('Block', [0, .3, -4.25], [9, .6, .5], '#d8d8d8', 'Tiles', { name: 'Edge' }), P('Block', [0, .3, 4.25], [9, .6, .5], '#d8d8d8', 'Tiles', { name: 'Edge' }), P('Block', [-4.25, .3, 0], [.5, .6, 8], '#d8d8d8', 'Tiles', { name: 'Edge' }), P('Block', [4.25, .3, 0], [.5, .6, 8], '#d8d8d8', 'Tiles', { name: 'Edge' })],
     Platform: () => [P('Block', [0, .5, 0], [4, 1, 4], '#4a90d9', 'Plastic', { name: 'Platform' })],
@@ -276,7 +355,7 @@
       m('Bathtub', [1, F, -5.5]), m('Toilet', [-.5, F, -1.2], PI / 2), m('Bathroom sink', [2.65, F, -2.2], -PI / 2), P('Light', [1, 2.9, -3], [.5, .5, .5], '#f4f7ff', 'Neon', { bright: 1, range: 6 })]);
     return [floors, walls, living, kitchen, bedroom, bathroom, roof, P('Light', [-4.5, 2.9, 3], [.5, .5, .5], '#ffe7c4', 'Neon', { bright: 1.2, range: 10 })];
   };
-  const MODEL_GROUPS = { Nature: ['Tree', 'Pine tree', 'Bush', 'Rock', 'Flowers'], Buildings: ['Furnished house', 'House', 'Tower', 'Stairs', 'Bridge', 'Fence', 'Road', 'Pool'], Furniture: ['Bench', 'Table', 'Chair', 'Lamp post', 'Car'], Interior: ['Sofa', 'Armchair', 'Coffee table', 'Rug', 'Floor lamp', 'TV', 'Bookshelf', 'Potted plant', 'Painting', 'Kitchen counter', 'Wall cabinet', 'Stove', 'Kitchen sink', 'Fridge', 'Dining table', 'Bed', 'Nightstand', 'Wardrobe', 'Bathtub', 'Toilet', 'Bathroom sink', 'Open door'], Obby: ['Platform', 'Kill brick', 'Jump pad', 'Speed pad', 'Checkpoint', 'Finish', 'Spinner'] };
+  const MODEL_GROUPS = { Nature: ['Tree', 'Pine tree', 'Bush', 'Rock', 'Flowers'], Buildings: ['Furnished house', 'House', 'Tower', 'Stairs', 'Bridge', 'Fence', 'Road', 'Pool'], Furniture: ['Bench', 'Table', 'Chair', 'Lamp post', 'Car'], Vehicles: ['Police car'], Interior: ['Sofa', 'Armchair', 'Coffee table', 'Rug', 'Floor lamp', 'TV', 'Bookshelf', 'Potted plant', 'Painting', 'Kitchen counter', 'Wall cabinet', 'Stove', 'Kitchen sink', 'Fridge', 'Dining table', 'Bed', 'Nightstand', 'Wardrobe', 'Bathtub', 'Toilet', 'Bathroom sink', 'Open door'], Obby: ['Platform', 'Kill brick', 'Jump pad', 'Speed pad', 'Checkpoint', 'Finish', 'Spinner'] };
   const model = (name, pos = [0, 0, 0], rot = [0, 0, 0]) => G(name, MODELS[name](), pos, rot);
 
   const base = (mat = 'Grid', color = '#8f8f8f', size = 200) => P('Block', [0, -.5, 0], [size, 1, size], color, mat, { name: 'Baseplate', locked: true });
@@ -499,10 +578,50 @@
       const glow = new T.Mesh(new T.RingGeometry(.3, .42, 32), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .5, side: T.DoubleSide, depthWrite: false })); glow.rotation.x = -Math.PI / 2; glow.position.y = .03; o.add(glow);
       return o;
     }
+    /* GLTFLoader is loaded on first use, from next to three.js (the CDN, or vendor/ in the Game Kit) */
+    let loaderP = null;
+    function loader() {
+      if (T.GLTFLoader) return Promise.resolve();
+      return loaderP || (loaderP = new Promise((res, rej) => {
+        const three = [...document.scripts].map(s => s.src).find(s => /three(\.min)?\.js(\?|$)/.test(s)) || 'https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js';
+        const sc = document.createElement('script');
+        sc.src = three.includes('/build/three') ? three.replace(/\/build\/three(\.min)?\.js.*$/, '/examples/js/loaders/GLTFLoader.js') : three.replace(/three(\.min)?\.js.*$/, 'GLTFLoader.js');
+        sc.onload = () => T.GLTFLoader ? res() : rej(new Error('No loader')); sc.onerror = () => { loaderP = null; rej(new Error('The model loader could not be downloaded.')); };
+        document.head.appendChild(sc);
+      }));
+    }
+    const templates = {};
+    function template(id) {
+      return templates[id] || (templates[id] = (async () => {
+        const r = await root.MapKit.Assets.get(id); if (!r) throw new Error('missing');
+        await loader();
+        const bin = atob(r.data.slice(r.data.indexOf(',') + 1)), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+        const gltf = await new Promise((res, rej) => new T.GLTFLoader().parse(buf.buffer, '', res, rej));
+        const scene = gltf.scene; scene.updateMatrixWorld(true);
+        const box = new T.Box3().setFromObject(scene), size = box.getSize(new T.Vector3()), center = box.getCenter(new T.Vector3());
+        scene.traverse(x => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; } });
+        return { scene, size: [size.x, size.y, size.z].map(v => Math.max(v, 1e-4)), center };
+      })().catch(e => { delete templates[id]; throw e; }));
+    }
+    const hideMat = new T.MeshBasicMaterial({ visible: false });
+    /* an imported model: an invisible box the size of the part (so games collide with it and editors can click it) holding the model */
+    function asset(p, opts) {
+      const o = opts.plain ? new T.Group() : new T.Mesh(geometry('Block', p.size, 2), hideMat);
+      const edge = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(...p.size)), new T.LineBasicMaterial({ color: 0x8a8a8a }));
+      edge.userData.decor = true; o.add(edge);
+      o.userData.loading = template(p.asset).then(tp => {
+        o.remove(edge); edge.geometry.dispose(); edge.material.dispose();
+        const m = tp.scene.clone(true); m.position.set(-tp.center.x, -tp.center.y, -tp.center.z);
+        const fit = new T.Group(); fit.scale.set(p.size[0] / tp.size[0], p.size[1] / tp.size[1], p.size[2] / tp.size[2]); fit.add(m); o.add(fit);
+        fit.userData.model = true;
+      }, () => { edge.material.color.set(0xd9411e); o.userData.missing = true; });
+      return o;
+    }
     function buildPart(p, opts = {}) {
       let o;
       if (opts.skip && opts.skip.has(p.id)) { const g = new T.Group(); g.userData.skipped = p; return g; }
       if (p.shape === 'Group') { o = new T.Group(); for (const c of p.children) o.add(buildPart(c, opts)); }
+      else if (p.shape === 'Asset') o = asset(p, opts);
       else if (p.shape === 'NPC') o = npc(p, opts);
       else if (p.shape === 'Vehicle') o = vehicle(p);
       else if (p.shape === 'Pickup') o = pickup(p);
@@ -566,8 +685,10 @@
     }
     const swatches = {};
     const swatch = m => DRAW[m] ? (swatches[m] = swatches[m] || tex(m).image.toDataURL('image/png')) : '';
-    return { gun, buildPart, buildMap, lighting, skyTexture, material, geometry, animate, dispose, lin, swatch };
+    /* resolves when every imported model inside obj has loaded (or failed) */
+    const whenLoaded = obj => { const l = []; obj.traverse(o => { if (o.userData.loading) l.push(o.userData.loading); }); return Promise.all(l); };
+    return { whenLoaded, template, gun, buildPart, buildMap, lighting, skyTexture, material, geometry, animate, dispose, lin, swatch };
   }
 
-  root.MapKit = { GAME_SHAPES, ROLES, WEAPONS, SKILLS, PICKUPS, VEHICLES, STEP_DONE, STEP_HELP, NOT_MOVABLE, cleanStory, SHAPES, SHAPE_NAMES, SHAPE_SIZE, MATS, MAT_LIST, EFFECTS, EFFECT_HELP, MOTIONS, SKIES, MODELS, MODEL_GROUPS, TEMPLATES, LIMIT, clean, count, model, uid, create };
+  root.MapKit = { Assets, GAME_SHAPES, ROLES, WEAPONS, SKILLS, PICKUPS, VEHICLES, STEP_DONE, STEP_HELP, NOT_MOVABLE, cleanStory, SHAPES, SHAPE_NAMES, SHAPE_SIZE, MATS, MAT_LIST, EFFECTS, EFFECT_HELP, MOTIONS, SKIES, MODELS, MODEL_GROUPS, TEMPLATES, LIMIT, clean, count, model, uid, create };
 })(typeof window !== 'undefined' ? window : globalThis);

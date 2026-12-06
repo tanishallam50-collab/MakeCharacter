@@ -114,6 +114,7 @@ body{overflow:auto}
 .left,.right{border:0;border-top:1px solid var(--line);max-height:none}
 }
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+ul.mymodels{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px}ul.mymodels li{display:flex;gap:4px}ul.mymodels .ic{border:1px solid var(--line);border-radius:3px;background:none;color:var(--soft);font-size:12px;padding:0 8px;cursor:pointer}ul.mymodels .b{flex:1;justify-content:flex-start;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -223,10 +224,15 @@ function serial(o){
   return p;
 }
 let story={steps:[],end:''},animations=[];
-const toMap=()=>({v:1,title,world:{...world},parts:root.children.filter(isPart).map(serial),story:JSON.parse(JSON.stringify(story)),animations:JSON.parse(JSON.stringify(animations))});
+/* imported models: the map keeps {id,name} references; the .glb files live in this browser (MapKit.Assets)
+   and are put back into the map for downloads, the Game Kit and publishing */
+let assetNames={};
+const usedAssets=parts=>{const ids=new Set();(function w(l){for(const p of l){if(p.shape==='Asset')ids.add(p.asset);if(p.children)w(p.children)}})(parts);return[...ids].map(id=>({id,name:assetNames[id]||'Model'}))};
+const toMap=()=>{const parts=root.children.filter(isPart).map(serial),a=usedAssets(parts);return{v:1,title,world:{...world},parts,story:JSON.parse(JSON.stringify(story)),animations:JSON.parse(JSON.stringify(animations)),...(a.length?{assets:a}:{})}};
+const fullMap=async()=>{const m=await MK.Assets.inline(toMap());const lost=usedAssets(m.parts).length-(m.assets||[]).length;if(lost)toast(`${lost} imported model${lost>1?'s are':' is'} missing from this browser and was left out`);return m};
 const countParts=()=>{let k=0;root.traverse(o=>{if(isPart(o))k++});return k};
 function clearRoot(){for(const o of [...root.children]){root.remove(o);kit.dispose(o)}}
-function loadMap(m){clearRoot();sel=[];title=m.title;world={...m.world};story=m.story?JSON.parse(JSON.stringify(m.story)):{steps:[],end:''};animations=m.animations?JSON.parse(JSON.stringify(m.animations)):[];kit.buildMap(m,root,{editor:true});applyWorld();$('title').value=title;afterSel();renderLeft()}
+function loadMap(m){clearRoot();sel=[];title=m.title;for(const a of m.assets||[])assetNames[a.id]=a.name;MK.Assets.keep(m);world={...m.world};story=m.story?JSON.parse(JSON.stringify(m.story)):{steps:[],end:''};animations=m.animations?JSON.parse(JSON.stringify(m.animations)):[];kit.buildMap(m,root,{editor:true});applyWorld();$('title').value=title;afterSel();renderLeft()}
 function applyWorld(){
   const L=kit.lighting(world);scene.background=kit.skyTexture(...L.sky);scene.fog=L.fog?new T.Fog(kit.lin(L.fog[0]),L.fog[1],L.fog[2]):null;
   hemi.color.set(L.hemi[0]);hemi.groundColor.set(L.hemi[1]);hemi.intensity=L.hemi[2];sun.color.set(L.key[0]);sun.intensity=L.key[1];fill.color.set(L.fill[0]);fill.intensity=L.fill[1];
@@ -293,7 +299,8 @@ tc.addEventListener('objectChange',()=>{
   if(tool==='scale'&&sizeStart&&sel.length===1){
     const o=sel[0],p=partOf(o),st=snap||.05;
     p.size=sizeStart.map((s,i)=>Math.max(.05,Math.round(s*Math.abs(o.scale.getComponent(i))/st)*st)).map(v=>+v.toFixed(3));
-    o.scale.set(1,1,1);o.geometry=kit.geometry(p.shape,p.size,MK.MATS[p.mat].tile||2);
+    o.scale.set(1,1,1);o.geometry=kit.geometry(p.shape==='Asset'?'Block':p.shape,p.size,MK.MATS[p.mat].tile||2);
+    if(p.shape==='Asset'){const f=o.children.find(c=>c.userData.model);if(f)kit.template(p.asset).then(tp=>f.scale.set(...p.size.map((v,i)=>v/tp.size[i]))).catch(()=>{})}
     for(const b of selBoxes)if(b.parent===o){o.geometry.boundingBox.getSize(b.scale).multiplyScalar(1.02);o.geometry.boundingBox.getCenter(b.position)}
   }
   liveProps();
@@ -372,13 +379,35 @@ const PRE=K.PRESETS.map(x=>({...x.s,pose:'Stand'}));
 const npcData=role=>({...newPart('NPC'),name:role==='Enemy'?'Enemy':'Friend',role,health:role==='Enemy'?60:100,weapon:role==='Enemy'?'Pistol':'None',skill:'Normal',lines:role==='Enemy'?[]:['Hi there!'],char:role==='Enemy'?{...PRE[3],name:'Enemy',topColor:'#2a2b30',hat:'Beanie',held:'None'}:PRE[1]});
 const vehData=kind=>({...newPart('Vehicle'),name:kind,kind,size:[...MK.VEHICLES[kind].size],color:{Car:'#d9411e',Truck:'#4a90d9',Kart:'#34c759'}[kind],top:MK.VEHICLES[kind].top});
 const pickData=kind=>({...newPart('Pickup'),name:kind,kind});
-const GAME_ITEMS={Friendly:()=>npcData('Friendly'),Enemy:()=>npcData('Enemy'),Car:()=>vehData('Car'),Truck:()=>vehData('Truck'),Kart:()=>vehData('Kart'),
+const OFFICER=(K.PRESETS.find(x=>x.label==='Officer')||K.PRESETS[0]).s;
+const GAME_ITEMS={Friendly:()=>npcData('Friendly'),Enemy:()=>npcData('Enemy'),Cop:()=>({...newPart('NPC'),name:'Cop',role:'Friendly',health:100,weapon:'Pistol',skill:'Normal',lines:[],char:{...OFFICER,pose:'Stand'}}),Car:()=>vehData('Car'),Truck:()=>vehData('Truck'),Kart:()=>vehData('Kart'),
   Pistol:()=>pickData('Pistol'),Rifle:()=>pickData('Rifle'),Shotgun:()=>pickData('Shotgun'),Health:()=>pickData('Health'),Ammo:()=>pickData('Ammo'),Coin:()=>pickData('Coin'),Key:()=>pickData('Key'),
   Zone:()=>({...newPart('Zone'),name:'Zone'}),
   Crate:()=>({...newPart('Block'),name:'Crate',size:[1,1,1],color:'#a0703c',mat:'Planks',movable:true}),
   Barrel:()=>({...newPart('Cylinder'),name:'Barrel',size:[.8,1.1,.8],color:'#c4281c',mat:'Metal',movable:true})};
-const GAME_LABEL={Friendly:'Friendly character',Enemy:'Enemy',Car:'Car',Truck:'Truck',Kart:'Kart',Pistol:'Pistol',Rifle:'Rifle',Shotgun:'Shotgun',Health:'Health pack',Ammo:'Ammo',Coin:'Coin',Key:'Key',Zone:'Zone',Crate:'Crate',Barrel:'Barrel'};
+const GAME_LABEL={Friendly:'Friendly character',Enemy:'Enemy',Cop:'Cop',Car:'Car',Truck:'Truck',Kart:'Kart',Pistol:'Pistol',Rifle:'Rifle',Shotgun:'Shotgun',Health:'Health pack',Ammo:'Ammo',Coin:'Coin',Key:'Key',Zone:'Zone',Crate:'Crate',Barrel:'Barrel'};
 const insertModel=nm=>insertData(MK.model(nm));
+/* your own models (.glb): a library in this browser, shared by all your maps */
+const myModels=()=>{const l=read('mapBuilderModels');return Array.isArray(l)?l.filter(x=>x&&MK.Assets.ID.test(x.id)&&Array.isArray(x.size)):[]};
+function insertAsset(id){const m=myModels().find(x=>x.id===id);if(!m)return;assetNames[id]=m.name;insertData({...newPart('Asset'),name:m.name,asset:id,size:[...m.size]})}
+async function importGlb(f){
+  if(!f)return;
+  if(!/\.glb$/i.test(f.name))return toast('Pick a .glb file. In Blender: File → Export → glTF 2.0, with Format set to glTF Binary.');
+  if(f.size>MK.Assets.MAX)return toast(`That model is ${(f.size/1048576).toFixed(1)} MB. The most is 20 MB.`);
+  const bytes=await f.arrayBuffer();
+  if(bytes.byteLength<12||new TextDecoder().decode(new Uint8Array(bytes,0,4))!=='glTF')return toast("That file isn't a .glb model");
+  toast('Loading the model…');
+  const id=await MK.Assets.idOf(bytes),name=f.name.replace(/\.glb$/i,'').replace(/[_-]+/g,' ').replace(/\s+/g,' ').trim().slice(0,40)||'Model';
+  const data=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(new Blob([bytes],{type:'model/gltf-binary'}))});
+  await MK.Assets.add(id,name,data);
+  let tp;try{tp=await kit.template(id)}catch(e){return toast(/loader/i.test(e.message)?e.message:"Couldn't read that model. Models compressed with Draco or meshopt aren't supported: export it again without compression.")}
+  let size=[...tp.size],note='';const mx=Math.max(...size);
+  if(mx>100||mx<.05){size=size.map(v=>v*4/mx);note=' It was resized to about 4 m across.'}
+  size=size.map(v=>+Math.min(2000,Math.max(.05,v)).toFixed(3));
+  assetNames[id]=name;store('mapBuilderModels',JSON.stringify([{id,name,size},...myModels().filter(x=>x.id!==id)].slice(0,60)));
+  insertAsset(id);if(ltab==='Insert')renderLeft();
+  toast(`Added ${name}.${note}${f.size>650000?' Models this big can be used in downloads, the Game Kit and Godot, but not published on the website.':''}`);
+}
 
 /* thumbnails for the insert panel, drawn once by a small second renderer */
 const thumbs={};let tren=null,tscene=null,tcam=null;
@@ -399,6 +428,7 @@ function insertHTML(){
   const q=query.toLowerCase(),ok=n=>!q||n.toLowerCase().includes(q);
   const shapes=MK.SHAPES.filter(s=>ok(MK.SHAPE_NAMES[s]));
   let h=`<input type="text" id="search" placeholder="Search parts and models" value="${esc(query)}" aria-label="Search parts and models">`;
+  {const mine=myModels().filter(m=>ok(m.name));if(!q||mine.length)h+=`<h3>My models</h3><div class="acts"><label class="b">Import model (.glb)<input type="file" id="glbIn" accept=".glb,model/gltf-binary" hidden></label></div>${mine.length?`<ul class="mymodels">${mine.map(m=>`<li><button class="b" data-asset="${m.id}" title="Add ${esc(m.name)}">${esc(m.name)}</button><button class="ic" data-rmasset="${m.id}" aria-label="Remove ${esc(m.name)} from My models">Remove</button></li>`).join('')}</ul>`:''}`}
   if(shapes.length)h+=`<h3>Parts</h3><div class="grid">${shapes.map(s=>`<button data-shape="${s}" title="Add a ${esc(MK.SHAPE_NAMES[s].toLowerCase())}"><img alt="" data-th="shape:${s}"><span>${esc(MK.SHAPE_NAMES[s])}</span></button>`).join('')}</div>`;
   {const l=Object.keys(GAME_ITEMS).filter(n=>ok(GAME_LABEL[n]));if(l.length)h+=`<h3>Game</h3><div class="grid">${l.map(n=>`<button data-game="${n}" title="Add a ${esc(GAME_LABEL[n].toLowerCase())}"><img alt="" data-th="game:${n}"><span>${esc(GAME_LABEL[n])}</span></button>`).join('')}</div>`}
   for(const[g,list]of Object.entries(MK.MODEL_GROUPS)){const l=list.filter(ok);if(l.length)h+=`<h3>${g}</h3><div class="grid">${l.map(n=>`<button data-model="${esc(n)}" title="Add a ${esc(n.toLowerCase())}"><img alt="" data-th="model:${esc(n)}"><span>${esc(n)}</span></button>`).join('')}</div>`}
@@ -473,6 +503,7 @@ function storyAct(a,i){
   story=MK.cleanStory(story);commit();renderLeft();
 }
 $('lpane').addEventListener('change',e=>{
+  if(e.target.id==='glbIn'){importGlb(e.target.files[0]).catch(err=>toast(err.message||"Couldn't add that model"));e.target.value='';return}
   const t=e.target,k=t.dataset.st;if(!k)return;const st=story.steps[+t.dataset.i];
   if(k==='end')story.end=t.value;
   else if(st){if(k==='say')st.say=t.value.split('\n').map(l=>{const m=l.match(/^\s*([^:]{1,30}):\s*(.+)$/);return m?{who:m[1].trim(),text:m[2].trim()}:{who:'',text:l.trim()}}).filter(l=>l.text);
@@ -492,6 +523,8 @@ $('lpane').addEventListener('click',e=>{
   if(b.dataset.shape)return insertShape(b.dataset.shape);
   if(b.dataset.model)return insertModel(b.dataset.model);
   if(b.dataset.game)return insertData(GAME_ITEMS[b.dataset.game]());
+  if(b.dataset.asset)return insertAsset(b.dataset.asset);
+  if(b.dataset.rmasset){store('mapBuilderModels',JSON.stringify(myModels().filter(x=>x.id!==b.dataset.rmasset)));renderLeft();return toast('Removed from My models. Maps that use it keep it.')}
   if(b.dataset.sa)return storyAct(b.dataset.sa,+b.dataset.i);
   if(b.dataset.an)return animAct(b.dataset.an,+b.dataset.i);
   const li=b.closest('li[data-id]');if(!li)return;const o=byId(li.dataset.id);if(!o)return;const p=partOf(o);
@@ -510,7 +543,8 @@ function colourBox(cur){return`<div class="pal">${PALETTE.map(c=>`<button data-c
 function matBox(cur,col){return`<div class="mats">${MK.MAT_LIST.map(m=>{const sw=kit.swatch(m),c=col||MK.MATS[m].c;return`<button data-mat="${esc(m)}" aria-pressed="${m===cur}"><i style="background-color:${m==='Glass'?'#d6eef8':c};${sw?`background-image:url(${sw});`:''}${m==='Neon'?'box-shadow:0 0 6px '+c+';':''}"></i>${esc(m)}</button>`}).join('')}</div>`}
 function partProps(p,multi){
   let h='';
-  if(p.shape!=='Light'||multi){h+=`<h3>Colour</h3>${colourBox(multi?null:p.color)}<h3>Material</h3>${matBox(multi?null:p.mat,multi?null:p.color)}`;
+  if(p.shape==='Asset'&&!multi)h+=`<p class="note">Imported model${assetNames[p.asset]?` (${esc(assetNames[p.asset])})`:''}. It keeps its own colours and textures; resize it with the Scale tool.</p>`;
+  else if(p.shape!=='Light'||multi){h+=`<h3>Colour</h3>${colourBox(multi?null:p.color)}<h3>Material</h3>${matBox(multi?null:p.mat,multi?null:p.color)}`;
     h+=`<div class="row" style="margin-top:10px"><div class="lab"><span>See-through</span><b id="trV">${Math.round((p.transp||0)*100)}%</b></div><input type="range" data-prop="transp" min="0" max="1" step=".05" value="${p.transp||0}"></div>`}
   else h+=`<h3>Light colour</h3>${colourBox(p.color)}`;
   if(!MK.NOT_MOVABLE.includes(p.shape))h+=`<label class="chk"><input type="checkbox" data-prop="movable" ${p.movable?'checked':''}> Movable (falls, and can be pushed, shot or driven into)</label>`;
@@ -704,10 +738,10 @@ const dlCap=window.claude?.use?window.claude.use('downloads').catch(()=>null):Pr
    "-col" adds a static collision body, "-colonly" is collision with no mesh (hidden walls),
    "-rigid" is a physics body (Movable parts). Game pieces keep their kind in the name
    ("NPC Mara", "Vehicle Car", "Pickup Health", "Zone Finish", "Spawn") and their settings in the node's extras. */
-function exportGlb(){
-  if(!THREE.GLTFExporter)return Promise.reject(new Error('The exporter did not load. Check your connection and reload.'));
+async function exportGlb(){
+  if(!THREE.GLTFExporter)throw new Error('The exporter did not load. Check your connection and reload.');
   const m=toMap(),out=new THREE.Group(),used={};out.name=m.title||'Map';
-  kit.buildMap(m,out,{});
+  kit.buildMap(m,out,{plain:true});await kit.whenLoaded(out);
   const uniq=n=>{const b=String(n||'Part').replace(/[^\w ]+/g,' ').trim().replace(/\s+/g,' ')||'Part';used[b]=(used[b]||0)+1;return used[b]>1?`${b} ${used[b]}`:b};
   const info=p=>{const x={mc_shape:p.shape,mc_name:p.name||''};for(const k of ['role','health','weapon','skill','lines','kind','top','effect','motion','speed','text','size'])if(p[k]!==undefined&&p[k]!=='None')x['mc_'+k]=p[k];return x};
   const parts=[];out.traverse(o=>{if(o.userData.part)parts.push(o)});
@@ -717,6 +751,7 @@ function exportGlb(){
       if(p.shape==='Zone'){const z=new THREE.Object3D();z.name=o.name;z.userData=o.userData;z.position.copy(o.position);z.rotation.copy(o.rotation);o.parent.add(z);o.visible=false}
       if(p.shape==='Spawn')o.name+='-col';continue}
     if(p.shape==='Group'){o.name=uniq(p.name||'Model');continue}
+    if(p.shape==='Asset'){const b=uniq(p.name||'Model');o.name=b;if(p.hidden&&p.collide===false){o.visible=false;continue}if(p.collide!==false)o.traverse(x=>{if(x.isMesh&&!x.userData.decor)x.name=uniq(b+' mesh')+(p.hidden?'-colonly':'-col')});continue}
     const base=uniq(p.name||p.shape);
     if(!o.isMesh){o.name=base;continue}
     const solid=p.collide!==false;if(p.hidden&&!solid){o.visible=false;continue}
@@ -751,10 +786,10 @@ $('fileBox').addEventListener('click',e=>{
   if(b.dataset.fx==='saveMine'){const l=saves().filter(m=>m.title!==title);l.unshift(toMap());if(!store('mapBuilderSaves',JSON.stringify(l.slice(0,20))))return toast('This browser has no room left');openFiles();toast('Saved in this browser')}
   if(b.dataset.open!==undefined){const m=saves()[+b.dataset.open];if(m)useMap(m,`Opened ${m.title}`)}
   if(b.dataset.rm!==undefined){const l=saves();l.splice(+b.dataset.rm,1);store('mapBuilderSaves',JSON.stringify(l));openFiles()}
-  if(b.dataset.fx==='saveKit'){KitBridge.save('maps',title,toMap()).then(r=>{toast(`Saved assets/maps/${r.name}.json`);openFiles()},err=>toast(err.message))}
+  if(b.dataset.fx==='saveKit'){fullMap().then(m=>KitBridge.save('maps',title,m)).then(r=>{toast(`Saved assets/maps/${r.name}.json`);openFiles()},err=>toast(err.message))}
   if(b.dataset.kopen){KitBridge.load('maps',b.dataset.kopen).then(m=>useMap(m,'Opened from the project'),err=>toast(err.message))}
   if(b.dataset.fx==='glb'){b.disabled=true;exportGlb().then(blob=>saveFile(`${slug()}.glb`,blob),err=>toast(err.message)).finally(()=>b.disabled=false)}
-  if(b.dataset.fx==='download')saveFile(`${slug()}.map.json`,new Blob([JSON.stringify(toMap())],{type:'application/json'}));
+  if(b.dataset.fx==='download')fullMap().then(m=>saveFile(`${slug()}.map.json`,new Blob([JSON.stringify(m)],{type:'application/json'})));
 });
 $('fileBox').addEventListener('change',e=>{if(e.target.id!=='openMap'||!e.target.files[0])return;e.target.files[0].text().then(x=>{try{useMap(JSON.parse(x),'Map opened')}catch(err){toast("That file isn't a map made here")}})});
 
@@ -779,7 +814,7 @@ ren.setAnimationLoop(now=>{
 });
 
 /* ---------- publishing ---------- */
-ShareUI.init({type:'map',noun:'map',button:$('pub'),getTitle:()=>title,getData:()=>MK.clean(toMap()),
+ShareUI.init({type:'map',noun:'map',button:$('pub'),getTitle:()=>title,getData:async()=>{const m=await fullMap(),n=JSON.stringify(m).length;if(n>950000)throw Object.assign(new Error(`This map is ${(n/1048576).toFixed(1)} MB with its imported models, and the website takes up to about 0.9 MB. Use smaller models, or share the map file instead (File → Download map file).`),{code:'invalid'});return MK.clean(m)},
   getThumb:()=>{ren.render(scene,cam);return ShareUI.thumb(ren.domElement,320,180)},
   load:d=>{let m;try{m=MK.clean(d)}catch(e){return false}loadMap(m);commit();lookAt(V(0,0,0),34);return true}});
 

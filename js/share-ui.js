@@ -120,7 +120,7 @@
     const accEl = box.querySelector('input[name=shAcc]:checked'), access = accEl ? accEl.value : 'view';
     busy = true; render();
     try {
-      const data = o.getData(), thumb = await o.getThumb().catch(() => '');
+      const data = await o.getData(), thumb = await o.getThumb().catch(() => '');
       if (s === 'own' || s === 'edit') {
         await cloud.save(cur.id, { title, thumb, data, access: s === 'own' ? access : undefined });
         cur = { ...cur, title, access: s === 'own' ? access : cur.access };

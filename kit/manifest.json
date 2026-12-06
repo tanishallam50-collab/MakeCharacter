@@ -28,6 +28,7 @@
   "package.json",
   "server.js",
   "vendor/GLTFExporter.js",
+  "vendor/GLTFLoader.js",
   "vendor/LICENSE-cannon-es.txt",
   "vendor/LICENSE-three.txt",
   "vendor/OrbitControls.js",
