@@ -596,12 +596,21 @@ function copyKeys(){
 function pasteKeys(){
   if(!keyClip)return toast('Copy some keyframes first');if(playing)stop();
   const actorsIn=[...new Set(keyClip.filter(i=>i.a!=='cam').map(i=>i.a))];
-  /* keys from one character go onto whoever is selected, so you can copy a move to someone else */
-  const map=id=>id==='cam'?'cam':actorsIn.length===1&&sel.a?sel.a:id;
-  selKeys.clear();let n=0,skipped=0;
-  for(const i of keyClip){const a=map(i.a),t=snap(cur+i.dt);if(a!=='cam'&&!castById(a)||t>P.len+1e-6){skipped++;continue}
+  /* keys from one character go onto whoever is selected, and keys from one object onto the selected
+     object, so you can copy a move to someone or something else */
+  const one=actorsIn.length===1?actorsIn[0]:null;
+  const map=id=>id==='cam'||id!==one?id:isObj(one)?(sel.o?'obj:'+sel.o:id):(sel.a||id);
+  const exists=a=>a==='cam'||(isObj(a)?!!objById[oid(a)]:!!castById(a));
+  /* keys that land after the end make the animation longer (up to the 60 s limit) instead of being dropped */
+  const MAXLEN=60,need=Math.max(...keyClip.map(i=>snap(cur+i.dt)));
+  let grew=false;if(need>P.len+1e-6){const L=Math.min(MAXLEN,Math.ceil(need-1e-6));if(L>P.len){P.len=L;grew=true}}
+  selKeys.clear();let n=0,late=0,gone=0;
+  for(const i of keyClip){const a=map(i.a),t=snap(cur+i.dt);
+    if(!exists(a)){gone++;continue}if(t>P.len+1e-6){late++;continue}
     selKeys.add(setKey(a,i.j,a==='cam'?{p:[...i.v.p],l:[...i.v.l]}:Array.isArray(i.v)?[...i.v]:i.v,t,i.e));n++}
-  tidyAll();commit();renderPanel();toast(`Pasted ${n} keyframe${n===1?'':'s'} at ${cur.toFixed(2)} s${skipped?` (${skipped} went past the end)`:''}`);
+  tidyAll();if(grew)tlDirty=true;commit();renderPanel();
+  const notes=[grew&&`animation is now ${P.len} s long`,late&&`${late} would go past ${MAXLEN} s`,gone&&`${gone} belonged to something no longer in the scene`].filter(Boolean);
+  toast(`Pasted ${n} keyframe${n===1?'':'s'} at ${cur.toFixed(2)} s${notes.length?` (${notes.join('; ')})`:''}`);
 }
 $('copyKeys').onclick=copyKeys;$('pasteKeys').onclick=pasteKeys;
 $('addKey').onclick=addKeyHere;$('addPoseKey').onclick=addPoseKey;$('delKey').onclick=deleteKeys;
