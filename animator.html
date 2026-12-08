@@ -328,7 +328,10 @@ function cleanProject(o){
 /* ---------- history ---------- */
 let hist=[],fut=[],prevJSON='';
 function commit(){const now=JSON.stringify(P);if(now===prevJSON)return;hist.push(prevJSON);if(hist.length>100)hist.shift();fut=[];prevJSON=now;save();undoBtns()}
-function save(){if(!store(SAVE_KEY,prevJSON)){const slim=JSON.parse(prevJSON);slim.cast.forEach(c=>c.character.topImg='');store(SAVE_KEY,JSON.stringify(slim))}}
+function save(){
+  /* inside the Map Builder the map lives there, so the draft is kept without it (a big map would fill the browser's storage) */
+  if(EMBED){const d=JSON.parse(prevJSON);delete d.map;store(SAVE_KEY,JSON.stringify(d));return}
+  if(!store(SAVE_KEY,prevJSON)){const slim=JSON.parse(prevJSON);slim.cast.forEach(c=>c.character.topImg='');store(SAVE_KEY,JSON.stringify(slim))}}
 function undoBtns(){$('undo').disabled=!hist.length;$('redo').disabled=!fut.length}
 function restore(json){P=JSON.parse(json);prevJSON=json;selKeys.clear();if(sel.a&&!castById(sel.a))sel={a:null,j:null};save();undoBtns();refresh(true)}
 $('undo').onclick=()=>{if(!hist.length)return;fut.push(prevJSON);restore(hist.pop())};
@@ -966,7 +969,8 @@ function example(){
 thumbOf=K.thumbnailer(T);
 let start=null,animId=null,savedJSON='';
 if(EMBED){
-  let map=null;try{map=MapKit.clean(read('mapBuilderMap'))}catch(e){}
+  /* the map comes straight from the Map Builder page around this one (no storage size limit); localStorage is the fallback */
+  let map=null;try{const pm=window.parent!==window&&typeof window.parent.mapForAnimator==='function'?window.parent.mapForAnimator():null;map=MapKit.clean(pm||read('mapBuilderMap'))}catch(e){}
   const edit=read('mapAnimEdit')||{};animId=typeof edit.id==='string'?edit.id:'an'+Date.now().toString(36);
   const base=edit.project&&typeof edit.project==='object'?{...edit.project}:{v:1,title:'Cutscene',len:8,cast:[],tracks:{},cam:[]};
   if(map){base.set='Custom';base.map=map}

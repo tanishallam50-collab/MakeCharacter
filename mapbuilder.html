@@ -484,8 +484,10 @@ function animateHTML(){
   <div class="acts"><button class="b main" data-an="new" data-i="0">+ New animation</button></div>
   <p class="note">${npcs?`The Animator can bring in the ${npcs} character${npcs>1?'s':''} on this map, standing where you put them.`:'Tip: place characters first (Insert → Game), then the Animator can bring them in where they stand.'}</p>`;
 }
+/* the Animator inside the Map Builder asks for the map here, so map size doesn't matter */
+window.mapForAnimator=()=>toMap();
 function openAnimator(i){
-  commit();saveLocal(toMap());
+  localStorage.removeItem('mapAnimDraft');commit();saveLocal(toMap());
   const a=animations[i];if(!store('mapAnimEdit',JSON.stringify(a?{id:a.id,project:a.project}:{})))return toast('This browser has no room left');
   const box=document.createElement('div');box.id='animBox';box.setAttribute('role','dialog');box.setAttribute('aria-label','Animator');
   box.style.cssText='position:fixed;inset:0;z-index:70;background:var(--bg)';box.innerHTML='<iframe src="animator.html?embed=map" title="Animator" style="border:0;width:100%;height:100%;display:block"></iframe>';
