@@ -171,6 +171,8 @@ The **Game Kit** download is a folder for building your own game in VS Code. It'
 
 In the Map Builder, open **File** and click **Download for Godot (.glb)**. Copy the `.glb` into your Godot project folder, and Godot imports it as a scene you can drag into a level or open with **New Inherited Scene**.
 
+- **Big maps:** keep **Merge parts for speed** ticked (it is on by default above 1,500 parts). Parts that never move become one mesh per material per 64 m area, and collision becomes one simple mesh per area, so Godot gets a few hundred nodes instead of thousands. Doors (models named door, gate, hatch or lid), game pieces, imported models, Movable and moving parts and parts with an effect stay separate. Edit the map in the Map Builder and export again with the same file name; Godot re-imports it and keeps your own nodes.
+- **Only the selected parts** exports just what you've selected, for example one police car to animate its doors in Godot.
 - **Names:** each part keeps its name. Game pieces start with their kind: `NPC Mara`, `Vehicle Car`, `Pickup Health`, `Zone Finish`, `Spawn`.
 - **Collision:** parts end with Godot's import hints. Solid parts end in `-col` (a static body), hidden walls in `-colonly` (collision only), and Movable parts in `-rigid` (a physics body). Walk-through parts have no hint and no collision.
 - **Settings:** a game piece's settings (role, health, weapon, lines, vehicle top speed, zone size and so on) are in the node's glTF extras as `mc_*` values.

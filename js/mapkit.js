@@ -743,21 +743,43 @@
       return out;
     }
     /* one BufferGeometry (position, normal, uv) holding many meshes in world space */
-    function mergeGeometry(meshes, withUv = true) {
-      let n = 0; for (const o of meshes) { const g = o.geometry; n += g.index ? g.index.count : g.attributes.position.count; }
-      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = withUv ? new Float32Array(n * 2) : null, v = new T.Vector3(), nm = new T.Matrix3(); let k = 0;
-      for (const o of meshes) {
-        const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, idx = g.index, cnt = idx ? idx.count : P.count;
-        o.updateMatrixWorld(true); nm.getNormalMatrix(o.matrixWorld);
-        for (let i = 0; i < cnt; i++, k++) {
-          const j = idx ? idx.getX(i) : i;
-          v.fromBufferAttribute(P, j).applyMatrix4(o.matrixWorld); pos[k * 3] = v.x; pos[k * 3 + 1] = v.y; pos[k * 3 + 2] = v.z;
-          if (N) { v.fromBufferAttribute(N, j).applyMatrix3(nm).normalize(); nor[k * 3] = v.x; nor[k * 3 + 1] = v.y; nor[k * 3 + 2] = v.z; }
-          if (uv && U) { uv[k * 2] = U.getX(j); uv[k * 2 + 1] = U.getY(j); }
-        }
+    /* the same shape with corners that share position, normal and uv stored once (cached per geometry) */
+    const welded = new WeakMap();
+    function weld(g, full) {
+      const key = full ? 'f' : 'p', c = welded.get(g) || {}; if (c[key]) return c[key];
+      const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, src = g.index, cnt = src ? src.count : P.count, map = new Map(), pos = [], nor = [], uv = [], index = [];
+      const r = x => Math.round(x * 1e4);
+      for (let i = 0; i < cnt; i++) {
+        const j = src ? src.getX(i) : i;
+        let k = r(P.getX(j)) + ',' + r(P.getY(j)) + ',' + r(P.getZ(j));
+        if (full) k += ',' + (N ? r(N.getX(j)) + ',' + r(N.getY(j)) + ',' + r(N.getZ(j)) : '') + ',' + (U ? r(U.getX(j)) + ',' + r(U.getY(j)) : '');
+        let n = map.get(k);
+        if (n === undefined) { n = pos.length / 3; map.set(k, n); pos.push(P.getX(j), P.getY(j), P.getZ(j)); if (full) { if (N) nor.push(N.getX(j), N.getY(j), N.getZ(j)); else nor.push(0, 1, 0); if (U) uv.push(U.getX(j), U.getY(j)); else uv.push(0, 0); } }
+        index.push(n);
       }
-      const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(pos, 3)); bg.setAttribute('normal', new T.BufferAttribute(nor, 3)); if (uv) bg.setAttribute('uv', new T.BufferAttribute(uv, 2));
-      bg.computeBoundingSphere(); return bg;
+      const w = new T.BufferGeometry(); w.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); if (full) { w.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); w.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); } w.setIndex(index);
+      c[key] = w; welded.set(g, c); return w;
+    }
+    function mergeGeometry(meshes, full = true) {
+      /* indexed: each corner stored once. full=false keeps only positions (enough for collision) */
+      meshes = meshes.map(o => ({ geometry: weld(o.geometry, full), matrixWorld: o.matrixWorld, updateMatrixWorld: () => o.updateMatrixWorld(true) }));
+      let nv = 0, ni = 0; for (const o of meshes) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+      const pos = new Float32Array(nv * 3), nor = full ? new Float32Array(nv * 3) : null, uv = full ? new Float32Array(nv * 2) : null, ind = new Uint32Array(ni), v = new T.Vector3(), nm = new T.Matrix3();
+      let k = 0, q = 0;
+      for (const o of meshes) {
+        const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, idx = g.index;
+        o.updateMatrixWorld(true); nm.getNormalMatrix(o.matrixWorld);
+        for (let j = 0; j < P.count; j++) {
+          v.fromBufferAttribute(P, j).applyMatrix4(o.matrixWorld); pos[(k + j) * 3] = v.x; pos[(k + j) * 3 + 1] = v.y; pos[(k + j) * 3 + 2] = v.z;
+          if (nor && N) { v.fromBufferAttribute(N, j).applyMatrix3(nm).normalize(); nor[(k + j) * 3] = v.x; nor[(k + j) * 3 + 1] = v.y; nor[(k + j) * 3 + 2] = v.z; }
+          if (uv && U) { uv[(k + j) * 2] = U.getX(j); uv[(k + j) * 2 + 1] = U.getY(j); }
+        }
+        const cnt = idx ? idx.count : P.count;
+        for (let i = 0; i < cnt; i++) ind[q++] = k + (idx ? idx.getX(i) : i);
+        k += P.count;
+      }
+      const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(pos, 3)); if (nor) bg.setAttribute('normal', new T.BufferAttribute(nor, 3)); if (uv) bg.setAttribute('uv', new T.BufferAttribute(uv, 2));
+      bg.setIndex(new T.BufferAttribute(ind, 1)); bg.computeBoundingSphere(); return bg;
     }
     function rayIndex(objects, cell = 8) {
       const grid = new Map(), big = [], box = new T.Box3(); let stamp = 0;
