@@ -742,6 +742,23 @@
       }
       return out;
     }
+    /* one BufferGeometry (position, normal, uv) holding many meshes in world space */
+    function mergeGeometry(meshes, withUv = true) {
+      let n = 0; for (const o of meshes) { const g = o.geometry; n += g.index ? g.index.count : g.attributes.position.count; }
+      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = withUv ? new Float32Array(n * 2) : null, v = new T.Vector3(), nm = new T.Matrix3(); let k = 0;
+      for (const o of meshes) {
+        const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, idx = g.index, cnt = idx ? idx.count : P.count;
+        o.updateMatrixWorld(true); nm.getNormalMatrix(o.matrixWorld);
+        for (let i = 0; i < cnt; i++, k++) {
+          const j = idx ? idx.getX(i) : i;
+          v.fromBufferAttribute(P, j).applyMatrix4(o.matrixWorld); pos[k * 3] = v.x; pos[k * 3 + 1] = v.y; pos[k * 3 + 2] = v.z;
+          if (N) { v.fromBufferAttribute(N, j).applyMatrix3(nm).normalize(); nor[k * 3] = v.x; nor[k * 3 + 1] = v.y; nor[k * 3 + 2] = v.z; }
+          if (uv && U) { uv[k * 2] = U.getX(j); uv[k * 2 + 1] = U.getY(j); }
+        }
+      }
+      const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(pos, 3)); bg.setAttribute('normal', new T.BufferAttribute(nor, 3)); if (uv) bg.setAttribute('uv', new T.BufferAttribute(uv, 2));
+      bg.computeBoundingSphere(); return bg;
+    }
     function rayIndex(objects, cell = 8) {
       const grid = new Map(), big = [], box = new T.Box3(); let stamp = 0;
       for (const o of objects) {
@@ -768,7 +785,7 @@
     }
     /* resolves when every imported model inside obj has loaded (or failed) */
     const whenLoaded = obj => { const l = []; obj.traverse(o => { if (o.userData.loading) l.push(o.userData.loading); }); return Promise.all(l); };
-    return { jointOf, mergeStatic, rayIndex, whenLoaded, template, gun, buildPart, buildMap, lighting, skyTexture, material, geometry, animate, dispose, lin, swatch };
+    return { mergeGeometry, jointOf, mergeStatic, rayIndex, whenLoaded, template, gun, buildPart, buildMap, lighting, skyTexture, material, geometry, animate, dispose, lin, swatch };
   }
 
   root.MapKit = { NPC_JOINTS, Assets, Store, compact, GAME_SHAPES, ROLES, WEAPONS, SKILLS, PICKUPS, VEHICLES, STEP_DONE, STEP_HELP, NOT_MOVABLE, cleanStory, SHAPES, SHAPE_NAMES, SHAPE_SIZE, MATS, MAT_LIST, EFFECTS, EFFECT_HELP, MOTIONS, SKIES, MODELS, MODEL_GROUPS, TEMPLATES, LIMIT, clean, count, model, uid, create };

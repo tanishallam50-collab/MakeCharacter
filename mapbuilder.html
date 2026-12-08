@@ -772,9 +772,13 @@ const dlCap=window.claude?.use?window.claude.use('downloads').catch(()=>null):Pr
    "-col" adds a static collision body, "-colonly" is collision with no mesh (hidden walls),
    "-rigid" is a physics body (Movable parts). Game pieces keep their kind in the name
    ("NPC Mara", "Vehicle Car", "Pickup Health", "Zone Finish", "Spawn") and their settings in the node's extras. */
-async function exportGlb(){
+/* Godot export. merge: parts that never move become one mesh per material per 64 m area, plus one collision
+   mesh per area ("-colonly"), so big maps import and run fast. Game pieces, Movable and moving parts, imported
+   models and anything inside a model named like a door stay separate. only: export just the selected parts. */
+async function exportGlb(merge,only){
   if(!THREE.GLTFExporter)throw new Error('The exporter did not load. Check your connection and reload.');
   const m=toMap(),out=new THREE.Group(),used={};out.name=m.title||'Map';
+  if(only){const ids=new Set(sel.map(o=>partOf(o).id));const pick=l=>l.flatMap(p=>ids.has(p.id)?[p]:p.children?pick(p.children):[]);m.parts=pick(m.parts);if(!m.parts.length)throw new Error('Select something first')}
   kit.buildMap(m,out,{plain:true});await kit.whenLoaded(out);
   const uniq=n=>{const b=String(n||'Part').replace(/[^\w ]+/g,' ').trim().replace(/\s+/g,' ')||'Part';used[b]=(used[b]||0)+1;return used[b]>1?`${b} ${used[b]}`:b};
   const info=p=>{const x={mc_shape:p.shape,mc_name:p.name||''};for(const k of ['role','health','weapon','skill','lines','kind','top','effect','motion','speed','text','size'])if(p[k]!==undefined&&p[k]!=='None')x['mc_'+k]=p[k];return x};
@@ -784,13 +788,28 @@ async function exportGlb(){
     if(game){o.userData=info(p);o.name=uniq(game+(p.shape==='Spawn'?'':' '+(p.shape==='Vehicle'||p.shape==='Pickup'?p.kind:p.name||'')));
       if(p.shape==='Zone'){const z=new THREE.Object3D();z.name=o.name;z.userData=o.userData;z.position.copy(o.position);z.rotation.copy(o.rotation);o.parent.add(z);o.visible=false}
       if(p.shape==='Spawn')o.name+='-col';continue}
-    if(p.shape==='Group'){o.name=uniq(p.name||'Model');continue}
+    if(p.shape==='Group'){o.name=uniq(p.name||'Model');if(/door|gate|hatch|lid/i.test(p.name||''))o.userData.mergeKeep=true;continue}
     if(p.shape==='Asset'){const b=uniq(p.name||'Model');o.name=b;if(p.hidden&&p.collide===false){o.visible=false;continue}if(p.collide!==false)o.traverse(x=>{if(x.isMesh&&!x.userData.decor)x.name=uniq(b+' mesh')+(p.hidden?'-colonly':'-col')});continue}
     const base=uniq(p.name||p.shape);
     if(!o.isMesh){o.name=base;continue}
     const solid=p.collide!==false;if(p.hidden&&!solid){o.visible=false;continue}
     o.name=!solid?base:p.hidden?base+'-colonly':p.movable?base+'-rigid':base+'-col';
+    if(merge&&!p.movable&&!(p.motion&&p.motion!=='None')&&!/door|gate|hatch|lid/i.test(p.name||''))o.userData.mergeable=p;
     if(p.effect&&p.effect!=='None'||p.motion&&p.motion!=='None')o.userData=info(p)}
+  if(merge){
+    const keepSeparate=o=>{for(let x=o;x&&x!==out;x=x.parent){const q=x.userData.mergeKeep;if(q)return true}return false};
+    const vis=new Map(),col=new Map(),gone=[];
+    out.updateMatrixWorld(true);
+    out.traverse(o=>{if(!o.isMesh||!o.userData.mergeable||keepSeparate(o))return;const p=o.userData.mergeable,e=o.matrixWorld.elements,area=Math.floor(e[12]/64)+','+Math.floor(e[14]/64);
+      if(!p.hidden&&o.visible){const k=o.material.uuid+'|'+area;if(!vis.has(k))vis.set(k,{m:o.material,name:p.mat,list:[]});vis.get(k).list.push(o)}
+      if(p.collide!==false){if(!col.has(area))col.set(area,[]);col.get(area).push(o)}
+      gone.push(o)});
+    for(const o of gone){for(const c of [...o.children])if(c.visible)out.attach(c);o.visible=false}
+    let i=0;for(const g of vis.values()){const mm=new THREE.Mesh(kit.mergeGeometry(g.list),g.m);mm.name=uniq(`${g.name||'Part'} ${++i}`);out.add(mm)}
+    i=0;for(const l of col.values()){const mm=new THREE.Mesh(kit.mergeGeometry(l,false),new THREE.MeshBasicMaterial());mm.name=`Collision ${++i}-colonly`;out.add(mm)}
+    /* groups left with nothing inside are dropped */
+    (function prune(o){let any=false;for(const c of o.children)if(c.visible&&(c.isMesh||c.isLight||c.userData.mc_shape||prune(c)))any=true;if(!any&&o!==out&&!o.isMesh&&!o.isLight&&!o.userData.mc_shape)o.visible=false;return any})(out);
+  }
   out.traverse(o=>{if(!o.userData.mc_shape)o.userData={}});
   return new Promise((res,rej)=>new THREE.GLTFExporter().parse(out,r=>{kit.dispose(out);res(new Blob([r],{type:'model/gltf-binary'}))},e=>rej(new Error("Couldn't make the 3D file")),{binary:true,onlyVisible:true}));
 }
@@ -805,7 +824,9 @@ function fileHTML(){
   ${window.KitBridge?`<h3>Project maps (assets/maps)</h3><div class="acts"><button class="b main" data-fx="saveKit">Save "${esc(title)}" to the project</button></div><div id="kitMaps"><p class="note">Loading…</p></div>`:''}
   <h3>My maps (in this browser)</h3><div class="acts"><button class="b main" data-fx="saveMine">Save "${esc(title)}" here</button></div>
   ${list.length?`<ul class="list">${list.map((m,i)=>`<li><span>${esc(m.title||'Map')} · ${MK.count(m.parts||[])} parts</span><button class="b" data-open="${i}">Open</button><button class="b" data-rm="${i}">Delete</button></li>`).join('')}</ul>`:'<p class="note">Nothing saved yet.</p>'}
-  <h3>Files</h3><div class="acts"><button class="b" data-fx="download">Download map file</button><button class="b" data-fx="glb" title="A 3D model of the map with collision, for Godot, Unity, Blender and other tools">Download for Godot (.glb)</button><button class="b" data-gamekit>Download the Game Kit (for VS Code)</button><label class="file">Open map file<input type="file" id="openMap" accept=".json,application/json"></label></div>
+  <h3>Files</h3><div class="acts"><button class="b" data-fx="download">Download map file</button><button class="b" data-fx="glb" title="A 3D model of the map with collision, for Godot, Unity, Blender and other tools">Download for Godot (.glb)</button></div>
+  <label class="chk"><input type="checkbox" id="glbMerge" ${countParts()>1500?'checked':''}> Merge parts for speed (recommended for big maps; doors, game pieces, imported models and Movable parts stay separate)</label>
+  <label class="chk"><input type="checkbox" id="glbOnly" ${sel.length?'':'disabled'}> Only the selected parts${sel.length?` (${sel.length})`:''}</label><div class="acts"><button class="b" data-gamekit>Download the Game Kit (for VS Code)</button><label class="file">Open map file<input type="file" id="openMap" accept=".json,application/json"></label></div>
   <p class="note">Maps can also be used as the set in the <a href="animator.html">Animator</a><span data-site-only> and the <a href="cutscene.html">Storyboard editor</a></span>: pick "Your maps" on their map tab.</p>
   <h3>Keyboard</h3><div class="keys"><kbd>1 2 3 4</kbd><span>Select, Move, Resize, Rotate</span><kbd>W A S D</kbd><span>Fly (Q down, E up, Shift faster)</span><kbd>Right-drag</kbd><span>Look around</span><kbd>F</kbd><span>Fly to the selection</span><kbd>R / T</kbd><span>Turn 90° / tip over</span><kbd>Ctrl+D</kbd><span>Duplicate</span><kbd>Ctrl+C / V</kbd><span>Copy / paste</span><kbd>Ctrl+G / U</kbd><span>Group / ungroup</span><kbd>Delete</kbd><span>Delete</span><kbd>Ctrl+Z / Y</kbd><span>Undo / redo</span><kbd>Click again</kbd><span>Pick a smaller piece inside a model (room, furniture, single part)</span><kbd>Alt-click</kbd><span>Pick the single part straight away</span><kbd>F5</kbd><span>Play the map as a game</span></div>`;
 }
@@ -822,7 +843,7 @@ $('fileBox').addEventListener('click',e=>{
   if(b.dataset.rm!==undefined){const l=saves();l.splice(+b.dataset.rm,1);store('mapBuilderSaves',JSON.stringify(l));openFiles()}
   if(b.dataset.fx==='saveKit'){fullMap().then(m=>KitBridge.save('maps',title,m)).then(r=>{toast(`Saved assets/maps/${r.name}.json`);openFiles()},err=>toast(err.message))}
   if(b.dataset.kopen){KitBridge.load('maps',b.dataset.kopen).then(m=>useMap(m,'Opened from the project'),err=>toast(err.message))}
-  if(b.dataset.fx==='glb'){b.disabled=true;exportGlb().then(blob=>saveFile(`${slug()}.glb`,blob),err=>toast(err.message)).finally(()=>b.disabled=false)}
+  if(b.dataset.fx==='glb'){b.disabled=true;toast('Making the 3D file…');exportGlb($('glbMerge').checked,$('glbOnly').checked).then(blob=>saveFile(`${slug()}.glb`,blob),err=>toast(err.message)).finally(()=>b.disabled=false)}
   if(b.dataset.fx==='download')fullMap().then(m=>saveFile(`${slug()}.map.json`,new Blob([JSON.stringify(m)],{type:'application/json'})));
 });
 $('fileBox').addEventListener('change',e=>{if(e.target.id!=='openMap'||!e.target.files[0])return;e.target.files[0].text().then(x=>{try{useMap(JSON.parse(x),'Map opened')}catch(err){toast("That file isn't a map made here")}})});
