@@ -42,6 +42,8 @@
   const GAME_SHAPES = ['NPC', 'Vehicle', 'Pickup', 'Zone'];
   Object.assign(SHAPE_NAMES, { NPC: 'Character', Vehicle: 'Car', Pickup: 'Pickup', Zone: 'Zone' });
   Object.assign(SHAPE_SIZE, { NPC: [.8, 1.8, .8], Vehicle: [2.2, 1.5, 4.4], Pickup: [.8, .8, .8], Zone: [6, 4, 6] });
+  /* joints a character can be posed by, as in the Animator (lA, lE, lL, lK are the character's own right side) */
+  const NPC_JOINTS = ['waist', 'head', 'lA', 'lE', 'rA', 'rE', 'lL', 'lK', 'rL', 'rK'];
   const ROLES = ['Friendly', 'Enemy'], WEAPONS = ['None', 'Pistol', 'Rifle', 'Shotgun'], SKILLS = ['Easy', 'Normal', 'Hard'];
   const PICKUPS = ['Pistol', 'Rifle', 'Shotgun', 'Health', 'Ammo', 'Coin', 'Key'];
   const VEHICLES = { Car: { size: [2.2, 1.5, 4.4], top: 28 }, Truck: { size: [2.7, 2.5, 6.2], top: 22 }, Kart: { size: [1.5, .9, 2.4], top: 24 } };
@@ -146,6 +148,8 @@
       p.lines = (Array.isArray(o.lines) ? o.lines : []).slice(0, 8).map(l => str(l, 160).trim()).filter(Boolean);
       const K = root.CharacterKit, v = K && K.validate(o.char, { share: true });
       p.char = v && v.ok ? { ...v.character, pose: 'Stand' } : null;
+      /* a custom standing pose: joint rotations in radians */
+      if (o.pose && typeof o.pose === 'object') { const ps = {}; for (const j of NPC_JOINTS) if (Array.isArray(o.pose[j])) ps[j] = v3(o.pose[j], -3.2, 3.2, [0, 0, 0]); if (Object.keys(ps).length) p.pose = ps; }
     }
     if (shape === 'Vehicle') { p.kind = VEHICLES[o.kind] ? o.kind : 'Car'; p.size = [...VEHICLES[p.kind].size]; p.top = Math.round(num(o.top, 8, 60, VEHICLES[p.kind].top)); }
     if (shape === 'Pickup') { p.kind = PICKUPS.includes(o.kind) ? o.kind : 'Health'; p.size = [...SHAPE_SIZE.Pickup]; }
@@ -546,12 +550,15 @@
       else { g.add(box(.06, .08, .26, dark, 'Metal', 0, 0, .08), box(.05, .14, .06, dark, 'Plastic', 0, -.08, -.02)); }
       g.userData.muzzle = kind === 'Pistol' ? .22 : .5; return g;
     }
+    const jointOf = (rig, j) => j === 'head' ? rig.head : j === 'waist' ? rig.waist : rig[j].piv;
     function npc(p, opts) {
       const o = new T.Group(), K = root.CharacterKit;
       if (K && p.char) {
         ck = ck || K.create(T);
         const c = ck.build({ ...p.char, held: p.weapon !== 'None' ? 'None' : p.char.held, pose: 'Stand' });
         o.add(c.fig); o.userData.figure = c;
+        /* a custom pose replaces standing still; walking, aiming and cutscenes still move the joints */
+        if (p.pose) { const base = c.pose, ps = p.pose; c.pose = (t, name) => { base(t, name); if ((name || 'Stand') === 'Stand') for (const j in ps) jointOf(c.rig, j).rotation.set(...ps[j]); }; c.pose(0, 'Stand'); }
         if (p.weapon !== 'None') { const g = gun(p.weapon); g.rotation.x = Math.PI / 2; g.position.set(0, -.05, .02); c.rig.rE.end.add(g); o.userData.gun = g; }
       } else { const b = box(.6, 1.7, .4, '#a3a2a5', 'Plastic', 0, .85, 0); o.add(b); }
       const hit = new T.Mesh(geometry('Block', [.7, 1.8, .6], 2), new T.MeshBasicMaterial()); hit.position.y = .9; hit.visible = false; hit.userData.hitbox = true; o.add(hit); o.userData.hitbox = hit;
@@ -761,8 +768,8 @@
     }
     /* resolves when every imported model inside obj has loaded (or failed) */
     const whenLoaded = obj => { const l = []; obj.traverse(o => { if (o.userData.loading) l.push(o.userData.loading); }); return Promise.all(l); };
-    return { mergeStatic, rayIndex, whenLoaded, template, gun, buildPart, buildMap, lighting, skyTexture, material, geometry, animate, dispose, lin, swatch };
+    return { jointOf, mergeStatic, rayIndex, whenLoaded, template, gun, buildPart, buildMap, lighting, skyTexture, material, geometry, animate, dispose, lin, swatch };
   }
 
-  root.MapKit = { Assets, Store, compact, GAME_SHAPES, ROLES, WEAPONS, SKILLS, PICKUPS, VEHICLES, STEP_DONE, STEP_HELP, NOT_MOVABLE, cleanStory, SHAPES, SHAPE_NAMES, SHAPE_SIZE, MATS, MAT_LIST, EFFECTS, EFFECT_HELP, MOTIONS, SKIES, MODELS, MODEL_GROUPS, TEMPLATES, LIMIT, clean, count, model, uid, create };
+  root.MapKit = { NPC_JOINTS, Assets, Store, compact, GAME_SHAPES, ROLES, WEAPONS, SKILLS, PICKUPS, VEHICLES, STEP_DONE, STEP_HELP, NOT_MOVABLE, cleanStory, SHAPES, SHAPE_NAMES, SHAPE_SIZE, MATS, MAT_LIST, EFFECTS, EFFECT_HELP, MOTIONS, SKIES, MODELS, MODEL_GROUPS, TEMPLATES, LIMIT, clean, count, model, uid, create };
 })(typeof window !== 'undefined' ? window : globalThis);

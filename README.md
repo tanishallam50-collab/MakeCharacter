@@ -87,6 +87,7 @@ A simple building tool in the style of Roblox Studio:
   - The model goes into the map and into **My models**, a list kept in this browser for all your maps. Move, rotate and resize it like any part; it keeps its own colours and textures and is solid in games.
   - Map files, the Game Kit and the Godot export include the model. Publishing on the website only works while the whole map stays under about 0.9 MB, so keep models small (low-poly, small textures).
   - Animated or compressed (Draco, meshopt) models aren't supported.
+- **Posing characters:** select a character (any NPC, like the Cop) and use **Pose** in the right panel. Start from a pose button, then pick a joint (or click a limb on the character) and bend it with the sliders. Characters hold the pose while standing in games; walking, aiming and cutscenes still move them.
 - **Police car** (Insert → Vehicles): each door is its own group hinged at its front edge, so rotating a door swings it open (the Animator can keyframe it). The interior is simple seats, a dashboard and a steering wheel.
 - **Cop** (Insert → Game): a character in a tactical vest with an "H2O" patch, holding a pistol. Character Studio has the same look as the **Officer** sample, with Vest, Gloves, Duty belt and Flag patches under Accessories and the patch text under Extras.
 - **Templates:** Baseplate, Grass field, Obby, Small town, Furnished house, Mission and Empty sky.

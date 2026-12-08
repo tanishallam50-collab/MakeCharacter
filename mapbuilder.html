@@ -115,6 +115,7 @@ body{overflow:auto}
 }
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 ul.mymodels{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px}ul.mymodels li{display:flex;gap:4px}ul.mymodels .ic{border:1px solid var(--line);border-radius:3px;background:none;color:var(--soft);font-size:12px;padding:0 8px;cursor:pointer}ul.mymodels .b{flex:1;justify-content:flex-start;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.poses{display:flex;flex-wrap:wrap;gap:4px}.poses .b{min-height:30px;font-size:13px;padding:0 9px}
 </style>
 </head>
 <body>
@@ -346,6 +347,7 @@ el.addEventListener('pointerdown',e=>{
   const o=e.altKey?chain[chain.length-1]:(chain.find(c=>sel.includes(c))||chain[0]);
   if(o&&!partOf(o).locked){
     const was=sel.length===1&&sel[0]===o,k=chain.indexOf(o);
+    if(was&&partOf(o).shape==='NPC'){const j=jointAt(o,h.object);if(j&&j!==poseJoint){poseJoint=j;renderRight()}}
     if(!sel.includes(o)||e.shiftKey)select([o],e.shiftKey);
     if(!sel.includes(o)){drag=null;return}
     const b=new T.Box3();for(const s of sel)b.expandByObject(s);
@@ -563,10 +565,24 @@ function partProps(p,multi){
   return h;
 }
 const sel1=(k,list,cur,label=x=>x)=>`<select data-gp="${k}" style="width:100%">${list.map(x=>`<option value="${esc(x)}" ${x===cur?'selected':''}>${esc(label(x))}</option>`).join('')}</select>`;
+/* posing characters: a custom standing pose on the NPC part (MapKit applies it) */
+const KP=K.create(T).P;let poseJoint='lA';
+const JN={waist:'Waist',head:'Head',lA:'Right shoulder',lE:'Right elbow',rA:'Left shoulder',rE:'Left elbow',lL:'Right hip',lK:'Right knee',rL:'Left hip',rK:'Left knee'};
+const rigOf=o=>o&&o.userData.figure&&o.userData.figure.rig;
+const posePart=(o,rebuild)=>{if(rebuild)sel[0]=replaceQuiet(o,kit.buildPart(MK.clean({parts:[serial(o)]}).parts[0],{editor:true}));afterSel();commit()};
+function jointAt(npc,obj){const rig=rigOf(npc);if(!rig)return null;for(let x=obj;x&&x!==npc;x=x.parent)for(const j of MK.NPC_JOINTS)if(kit.jointOf(rig,j)===x)return j;return null}
+function poseHTML(o){
+  const rig=rigOf(o);if(!rig)return'';const r=kit.jointOf(rig,poseJoint).rotation,v=[r.x,r.y,r.z].map(a=>Math.round(a/DEG));
+  return`<h3>Pose</h3><div class="poses">${K.OPTS.pose.filter(n=>KP[n]).map(n=>`<button class="b" data-npose="${n}">${n}</button>`).join('')}</div>
+    <div class="row" style="margin-top:8px"><div class="lab"><span>Joint (or click a limb on the character)</span></div><select data-pj style="width:100%">${MK.NPC_JOINTS.map(j=>`<option value="${j}" ${j===poseJoint?'selected':''}>${JN[j]}</option>`).join('')}</select></div>
+    ${['Forward and back','Twist','Out to the side'].map((l,i)=>`<div class="row"><div class="lab"><span>${l}</span><b id="pjv${i}">${v[i]}°</b></div><input type="range" data-pjax="${i}" min="-180" max="180" step="1" value="${v[i]}" aria-label="${JN[poseJoint]}: ${l}"></div>`).join('')}
+    <div class="acts"><button class="b" data-npose="reset">Reset pose</button></div>
+    <p class="note">The character holds this pose while standing in games. Walking, aiming and cutscenes still move them.</p>`}
 function gameProps(p){
   if(p.shape==='NPC'){
     const looks=playChoices();
     return`<h3>Looks like</h3><select data-gp="char" style="width:100%"><option value="-1">${esc(p.char?p.char.name:'Plain')} (current)</option>${looks.map((c,i)=>`<option value="${i}">${esc(c.label)}</option>`).join('')}</select>
+    ${poseHTML(sel[0])}
     <h3>Role</h3>${sel1('role',MK.ROLES,p.role,r=>r==='Enemy'?'Enemy (attacks the player)':'Friendly (talks to the player)')}
     <div class="row" style="margin-top:8px"><div class="lab"><span>Health</span><b>${p.health}</b></div><input type="range" data-gp="health" min="10" max="500" step="10" value="${p.health}"></div>
     <h3>Weapon</h3>${sel1('weapon',MK.WEAPONS,p.weapon,w=>w==='None'?(p.role==='Enemy'?'None (punches up close)':'None'):w)}
@@ -622,18 +638,27 @@ rp.addEventListener('click',e=>{
   if(b.dataset.color){forParts(p=>{p.color=b.dataset.color});rebuildSel();commit();return}
   if(b.dataset.mat){const m=b.dataset.mat;forParts(p=>{if(p.shape==='Light')return;if(p.mat!==m&&(p.color===MK.MATS[p.mat].c||p.color==='#a3a2a5'))p.color=MK.MATS[m].c;p.mat=m});rebuildSel();commit();return}
   if(b.dataset.sky){world.sky=b.dataset.sky;applyWorld();commit();renderRight();return}
+  if(b.dataset.npose&&sel.length===1){const o=sel[0],p=partOf(o),n=b.dataset.npose;
+    if(n==='reset')delete p.pose;else{p.pose={};for(const j of MK.NPC_JOINTS)p.pose[j]=[...(KP[n][j]||[0,0,0])]}
+    posePart(o,true);renderRight();return}
   const a=b.dataset.act;if(a==='group')group();if(a==='ungroup')ungroup();if(a==='del')del();if(a==='dup')dup();
 });
 rp.addEventListener('input',e=>{
   const t=e.target;
   if(t.dataset.world&&t.type==='range'){world[t.dataset.world]=+t.value;applyWorld();const b=t.parentElement.querySelector('b');if(b)b.textContent=t.dataset.world==='time'?clock(+t.value):Math.round(+t.value*100)+'%';return}
   if(t.dataset.colorin!==undefined){forParts(p=>{p.color=t.value});for(const o of sel)o.traverse(x=>{if(x.isMesh&&isPart(x))x.material=kit.material(partOf(x).mat,partOf(x).color,partOf(x).transp)});return}
+  if(t.dataset.pjax!==undefined&&sel.length===1){const o=sel[0],p=partOf(o),rig=rigOf(o);if(!rig)return;
+    if(!p.pose){p.pose={};for(const j of MK.NPC_JOINTS){const r=kit.jointOf(rig,j).rotation;p.pose[j]=[r.x,r.y,r.z].map(a=>+a.toFixed(4))}}
+    const v=p.pose[poseJoint]||(p.pose[poseJoint]=[0,0,0]);v[+t.dataset.pjax]=+(+t.value*DEG).toFixed(4);
+    kit.jointOf(rig,poseJoint).rotation.set(...v);$('pjv'+t.dataset.pjax).textContent=t.value+'°';return}
   if(t.dataset.gp==='health'||t.dataset.gp==='top'){const b=t.parentElement.querySelector('b');if(b)b.textContent=t.dataset.gp==='top'?Math.round(+t.value*3.6)+' km/h':t.value;return}
   if(t.dataset.prop==='transp'){forParts(p=>{p.transp=+t.value});$('trV').textContent=Math.round(+t.value*100)+'%';for(const o of sel)o.traverse(x=>{if(x.isMesh&&isPart(x))x.material=kit.material(partOf(x).mat,partOf(x).color,partOf(x).transp)});return}
 });
 rp.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='playAs'){store('mapPlayAs',t.value);return}
+  if(t.dataset.pj!==undefined){poseJoint=t.value;renderRight();return}
+  if(t.dataset.pjax!==undefined&&sel.length===1){commit();return}
   if(t.dataset.world){world[t.dataset.world]=t.type==='checkbox'?t.checked:+t.value;applyWorld();commit();return}
   if(t.dataset.colorin!==undefined){rebuildSel();commit();return}
   if(t.dataset.v3&&sel.length===1){const o=sel[0],p=partOf(o),i=+t.dataset.i,v=parseFloat(t.value);if(!isFinite(v))return renderRight();
