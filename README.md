@@ -87,7 +87,12 @@ A simple building tool in the style of Roblox Studio:
   - **Roads:** Street (two lanes with sidewalks, 16 x 20 m), Intersection, Road only, Sidewalk, Crosswalk, Parking lot. Streets and intersections line up on a 16 m grid; rotate a street 90° for cross streets.
   - **Street items:** traffic light, street light, stop sign, street sign, bus stop, fire hydrant, trash can, mailbox, parking meter, planter.
   - **City buildings:** Courthouse, apartment building, office tower, shop (walk-in, with a counter and shelves), townhouse, police station, fire station, hospital, gas station.
+  - **Stores:** Grocery store (32 x 24 m with an inside: five aisles of stock, produce, fridges, four checkouts and carts), shop, corner store, pharmacy, cafe, bakery, diner.
+  - **Houses:** small house, cottage, cabin, bungalow, townhouse, two-storey house, duplex, modern house, big house (with garage and porch) and mansion (with columns and a fountain).
+  - **More buildings:** school, bank, hotel, small and tall apartments, warehouse, parking garage.
+  - **Colours:** select a building and use **Wall colour** and **Roof colour** in the right panel; doors, windows and signs keep theirs.
   - **Courthouse:** 36 x 46 m with columns and steps, a lobby with a security desk and scanner, and a 36 x 32 m, 8 m high courtroom: judge's bench with seal and flags, clerk and reporter desks, witness stand, a 12-seat jury box, prosecution and defense tables, a lectern, the bar with a gate, 14 pews and chandeliers. Hide its **Roof** group to work inside.
+- **Ground:** with nothing selected, the right panel's **Ground** section grows (or shrinks) the baseplate 20 m at a time on one side, and **Select the ground** lets you drag its edges with Resize or change its colour and material.
 - **Resize** grows the side you drag; the opposite side stays where it is. Hold **Ctrl** while dragging to grow both sides evenly.
 - **Your own models:** Insert → My models → **Import model (.glb)**.
   - The model goes into the map and into **My models**, a list kept in this browser for all your maps. Move, rotate and resize it like any part; it keeps its own colours and textures and is solid in games.

@@ -116,6 +116,7 @@ body{overflow:auto}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 .temps .pick{outline:2px solid var(--acc);outline-offset:1px}
 ul.mymodels{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px}ul.mymodels li{display:flex;gap:4px}ul.mymodels .ic{border:1px solid var(--line);border-radius:3px;background:none;color:var(--soft);font-size:12px;padding:0 8px;cursor:pointer}ul.mymodels .b{flex:1;justify-content:flex-start;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grow{display:grid;grid-template-columns:1fr auto 1fr auto;gap:4px;margin-bottom:8px}.grow .b{min-height:30px;font-size:13px;justify-content:center}
 .poses{display:flex;flex-wrap:wrap;gap:4px}.poses .b{min-height:30px;font-size:13px;padding:0 9px}
 </style>
 </head>
@@ -443,7 +444,7 @@ function paintThumbs(){const imgs=[...$('lpane').querySelectorAll('img[data-th]:
 /* ---------- left panel ---------- */
 let query='';
 /* City Maker: the Map Builder opened with ?city puts the city pieces first and starts from the City template */
-const CITY=new URLSearchParams(location.search).has('city'),CITY_GROUPS=['City buildings','Roads','Street items'];
+const CITY=new URLSearchParams(location.search).has('city'),CITY_GROUPS=['City buildings','Stores','Houses','Roads','Street items'];
 function insertHTML(){
   const q=query.toLowerCase(),ok=n=>!q||n.toLowerCase().includes(q);
   const shapes=MK.SHAPES.filter(s=>ok(MK.SHAPE_NAMES[s]));
@@ -566,6 +567,24 @@ const R=v=>+(+v).toFixed(3);
 const xyz=(k,v,step,unit)=>`<div class="xyz">${['X','Y','Z'].map((a,i)=>`<label>${a}<input type="number" data-v3="${k}" data-i="${i}" step="${step}" value="${unit==='deg'?Math.round(v[i]/DEG*10)/10:R(v[i])}" aria-label="${k} ${a}"></label>`).join('')}</div>`;
 function colourBox(cur){return`<div class="pal">${PALETTE.map(c=>`<button data-color="${c}" style="background:${c}" aria-label="Colour ${c}" aria-pressed="${c===cur}"></button>`).join('')}</div><input type="color" data-colorin value="${cur||'#a3a2a5'}" aria-label="Any colour" style="width:100%;height:30px;border:1px solid var(--line);border-radius:3px;background:none">`}
 function matBox(cur,col){return`<div class="mats">${MK.MAT_LIST.map(m=>{const sw=kit.swatch(m),c=col||MK.MATS[m].c;return`<button data-mat="${esc(m)}" aria-pressed="${m===cur}"><i style="background-color:${m==='Glass'?'#d6eef8':c};${sw?`background-image:url(${sw});`:''}${m==='Neon'?'box-shadow:0 0 6px '+c+';':''}"></i>${esc(m)}</button>`}).join('')}</div>`}
+/* buildings: change just the walls or just the roof of a model */
+const WALL_RX=/^(Walls|Building|House|Tower|Front wall|Back wall|Side wall|Left wall|Right wall|Kiosk|Wall|Inside wall)$/,ROOF_RX=/^(Roof|Porch roof|Roof edge|Parapet|Canopy|Entrance canopy|Awning)$/;
+const HOUSE_COLOURS=['#f2f2f2','#efe6d4','#e8d9b5','#f3e6cf','#d9c8a8','#c98f6b','#a65a43','#b84a3a','#8b5a33','#9fb7c9','#7e98ad','#2e5ea8','#a3c94a','#4b974b','#e3c26b','#f2c230','#e8bac8','#b07cff','#8c8f94','#4a4f57','#2f3440','#1b1b1b'];
+function partsIn(o,rx){const l=[];o.traverse(x=>{const q=partOf(x);if(q&&x!==o&&q.shape!=='Group'&&rx.test(q.name||''))l.push(q)});return l}
+function buildingColours(o){
+  const w=partsIn(o,WALL_RX),r=partsIn(o,ROOF_RX);if(!w.length&&!r.length)return'';
+  const box=(k,cur)=>`<div class="pal">${HOUSE_COLOURS.map(c=>`<button data-${k}="${c}" style="background:${c}" aria-label="${k==='wallc'?'Wall':'Roof'} colour ${c}" aria-pressed="${c===cur}"></button>`).join('')}</div><input type="color" data-${k}in value="${cur||'#a3a2a5'}" aria-label="Any ${k==='wallc'?'wall':'roof'} colour" style="width:100%;height:30px;border:1px solid var(--line);border-radius:3px;background:none">`;
+  return(w.length?`<h3>Wall colour</h3>${box('wallc',w[0].color)}`:'')+(r.length?`<h3>Roof colour</h3>${box('roofc',r[0].color)}`:'');
+}
+function recolour(rx,c){const o=sel[0];if(!o)return;for(const q of partsIn(o,rx))q.color=c;rebuildSel();commit();renderRight()}
+/* the ground: the part named Baseplate */
+const groundObj=()=>root.children.find(o=>isPart(o)&&partOf(o).name==='Baseplate'&&partOf(o).shape==='Block');
+function growGround(axis,dir,amount){const g=groundObj();if(!g)return;const p=partOf(g),i=axis==='x'?0:2,next=Math.max(20,Math.min(2000,p.size[i]+amount)),d=next-p.size[i];if(!d)return toast("The ground can't get any smaller");
+  p.size[i]=next;g.position.setComponent(i,g.position.getComponent(i)+dir*d/2);replaceQuiet(g,kit.buildPart(serial(g),{editor:true}));commit();renderRight();toast(`Ground is now ${p.size[0]} × ${p.size[2]} m`)}
+function groundHTML(){const g=groundObj();if(!g)return'';const s=partOf(g).size;
+  return`<h3>Ground</h3><p class="note">${s[0]} × ${s[2]} m. Grow it on one side at a time; the other sides stay put. Red arrow is +X, blue is +Z.</p>
+  <div class="grow">${[['x',1,'+X'],['x',-1,'−X'],['z',1,'+Z'],['z',-1,'−Z']].map(([a,d,l])=>`<button class="b" data-grow="${a},${d},20">Grow ${l}</button><button class="b" data-grow="${a},${d},-20" title="Shrink the ${l} side">−</button>`).join('')}</div>
+  <div class="acts"><button class="b" data-ground="sel">Select the ground</button></div><p class="note">Select it to drag its edges with Resize, or change its colour and material.</p>`}
 function partProps(p,multi){
   let h='';
   if(p.shape==='Asset'&&!multi)h+=`<p class="note">Imported model${assetNames[p.asset]?` (${esc(assetNames[p.asset])})`:''}. It keeps its own colours and textures; resize it with the Scale tool.</p>`;
@@ -618,7 +637,7 @@ function renderRight(){
   else{const o=sel[0],p=partOf(o);
     h=`<h2>${p.shape==='Group'?'Model':p.shape==='Vehicle'?esc(p.kind):p.shape==='NPC'?(p.role==='Enemy'?'Enemy':'Character'):esc(MK.SHAPE_NAMES[p.shape])}</h2><div class="row"><div class="lab"><span>Name</span></div><input type="text" data-prop="name" maxlength="40" value="${esc(p.name)}"></div>
     <h3>Position (m)</h3>${xyz('pos',o.position.toArray(),snap||.1)}<h3>Rotation (degrees)</h3>${xyz('rot',[o.rotation.x,o.rotation.y,o.rotation.z],rsnap?rsnap/DEG:1,'deg')}`;
-    if(p.shape==='Group')h+=`<div class="acts"><button class="b" data-act="ungroup">Ungroup</button><button class="b" data-act="dup">Duplicate</button></div><h3>Colour for every part</h3>${colourBox(null)}<h3>Material for every part</h3>${matBox(null,null)}`;
+    if(p.shape==='Group')h+=`<div class="acts"><button class="b" data-act="ungroup">Ungroup</button><button class="b" data-act="dup">Duplicate</button></div>${buildingColours(sel[0])}<h3>Colour for every part</h3>${colourBox(null)}<h3>Material for every part</h3>${matBox(null,null)}`;
     else if(MK.GAME_SHAPES.includes(p.shape))h+=gameProps(p);
     else{if(p.shape!=='Light')h+=`<h3>Size (m)</h3>${xyz('size',p.size,snap||.1)}`;
       if(p.shape==='Sign')h+=`<h3>Sign text</h3><input type="text" data-prop="text" maxlength="60" value="${esc(p.text||'')}">`;
@@ -637,6 +656,7 @@ function worldHTML(){
   <div class="row"><div class="lab"><span>Fog</span><b>${Math.round(world.fog*100)}%</b></div><input type="range" data-world="fog" min="0" max="1" step=".05" value="${world.fog}"></div>
   <div class="row"><div class="lab"><span>Brightness</span><b>${Math.round(world.bright*100)}%</b></div><input type="range" data-world="bright" min=".3" max="1.8" step=".05" value="${world.bright}"></div>
   <label class="chk"><input type="checkbox" data-world="shadows" ${world.shadows?'checked':''}> Shadows</label>
+  ${groundHTML()}
   <h3>Play as</h3><select id="playAs">${playChoices().map((c,i)=>`<option value="${i}" ${i===playIdx()?'selected':''}>${esc(c.label)}</option>`).join('')}</select>
   <p class="note">${countParts().toLocaleString()} of ${MK.LIMIT.toLocaleString()} parts used. Your map saves itself in this browser.</p>`;
 }
@@ -656,6 +676,10 @@ rp.addEventListener('click',e=>{
   if(b.dataset.npose&&sel.length===1){const o=sel[0],p=partOf(o),n=b.dataset.npose;
     if(n==='reset')delete p.pose;else{p.pose={};for(const j of MK.NPC_JOINTS)p.pose[j]=[...(KP[n][j]||[0,0,0])]}
     posePart(o,true);renderRight();return}
+  if(b.dataset.wallc)return recolour(WALL_RX,b.dataset.wallc);
+  if(b.dataset.roofc)return recolour(ROOF_RX,b.dataset.roofc);
+  if(b.dataset.grow){const[a,d,n]=b.dataset.grow.split(',');return growGround(a,+d,+n)}
+  if(b.dataset.ground==='sel'){const g=groundObj();if(g){select([g]);setTool('scale')}return}
   const a=b.dataset.act;if(a==='group')group();if(a==='ungroup')ungroup();if(a==='del')del();if(a==='dup')dup();
 });
 rp.addEventListener('input',e=>{
@@ -676,6 +700,8 @@ rp.addEventListener('change',e=>{
   if(t.dataset.pjax!==undefined&&sel.length===1){commit();return}
   if(t.dataset.world){world[t.dataset.world]=t.type==='checkbox'?t.checked:+t.value;applyWorld();commit();return}
   if(t.dataset.colorin!==undefined){rebuildSel();commit();return}
+  if(t.dataset.wallcin!==undefined)return recolour(WALL_RX,t.value);
+  if(t.dataset.roofcin!==undefined)return recolour(ROOF_RX,t.value);
   if(t.dataset.v3&&sel.length===1){const o=sel[0],p=partOf(o),i=+t.dataset.i,v=parseFloat(t.value);if(!isFinite(v))return renderRight();
     if(t.dataset.v3==='pos')o.position.setComponent(i,Math.max(-5000,Math.min(5000,v)));
     if(t.dataset.v3==='rot'){const r=[o.rotation.x,o.rotation.y,o.rotation.z];r[i]=v*DEG;o.rotation.set(...r)}
