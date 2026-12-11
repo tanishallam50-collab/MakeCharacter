@@ -367,7 +367,202 @@
       m('Bathtub', [1, F, -5.5]), m('Toilet', [-.5, F, -1.2], PI / 2), m('Bathroom sink', [2.65, F, -2.2], -PI / 2), P('Light', [1, 2.9, -3], [.5, .5, .5], '#f4f7ff', 'Neon', { bright: 1, range: 6 })]);
     return [floors, walls, living, kitchen, bedroom, bathroom, roof, P('Light', [-4.5, 2.9, 3], [.5, .5, .5], '#ffe7c4', 'Neon', { bright: 1.2, range: 10 })];
   };
-  const MODEL_GROUPS = { Nature: ['Tree', 'Pine tree', 'Bush', 'Rock', 'Flowers'], Buildings: ['Furnished house', 'House', 'Tower', 'Stairs', 'Bridge', 'Fence', 'Road', 'Pool'], Furniture: ['Bench', 'Table', 'Chair', 'Lamp post', 'Car'], Vehicles: ['Police car'], Interior: ['Sofa', 'Armchair', 'Coffee table', 'Rug', 'Floor lamp', 'TV', 'Bookshelf', 'Potted plant', 'Painting', 'Kitchen counter', 'Wall cabinet', 'Stove', 'Kitchen sink', 'Fridge', 'Dining table', 'Bed', 'Nightstand', 'Wardrobe', 'Bathtub', 'Toilet', 'Bathroom sink', 'Open door'], Obby: ['Platform', 'Kill brick', 'Jump pad', 'Speed pad', 'Checkpoint', 'Finish', 'Spinner'] };
+  /* ---------- city: roads, street items and buildings. Everything faces +z; roads run along z ---------- */
+  {
+    const PI = Math.PI, ASPH = '#3b3d42', WALK = '#bdbab3', CURB = '#9b9890', POLE = '#2b2c2f', NC = { collide: false };
+    const line = (x, z, w, l, c = '#f2f2f2', y = .105) => P('Block', [x, y, z], [w, .01, l], c, 'Plastic', { name: 'Line', ...NC });
+    const dashes = (x, z0, z1, c = '#f2c230') => { const o = []; for (let z = z0 + 1.5; z <= z1 - 1.5; z += 5) o.push(line(x, z, .18, 3, c)); return o; };
+    /* a simple seat facing +z (rotate the group to turn it) */
+    const seat = (pos, ry = 0, c = '#3a2a1e', name = 'Chair') => G(name, [P('Block', [0, .45, 0], [.55, .08, .55], c, 'Wood', { name: 'Seat' }), P('Block', [0, .8, -.25], [.55, .65, .07], c, 'Wood', { name: 'Back' }),
+      ...[[-.24, -.24], [.24, -.24], [-.24, .24], [.24, .24]].map(([x, z]) => P('Block', [x, .21, z], [.05, .42, .05], c, 'Wood', { name: 'Leg' }))], pos, [0, ry, 0]);
+    const windows = (o, axis, fixed, from, to, floors, y0, fh, w = 1.4, h = 1.5, c = '#9fb4c2', out = 1) => {
+      const list = [], n = Math.max(1, Math.floor((to - from) / (w + 1.4)));
+      for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) {
+        const a = from + (to - from) * (i + .5) / n, y = y0 + f * fh + fh * .55;
+        list.push(axis === 'x' ? P('Block', [a, y, fixed + out * .03], [w, h, .06], c, 'Glass', { name: 'Window', ...NC }) : P('Block', [fixed + out * .03, y, a], [.06, h, w], c, 'Glass', { name: 'Window', ...NC }));
+      }
+      return list;
+    };
+    Object.assign(MODELS, {
+      /* roads: 10 m of road (two lanes) with a 3 m sidewalk each side = 16 m wide, 20 m long */
+      Street: () => [P('Block', [0, .05, 0], [10, .1, 20], ASPH, 'Concrete', { name: 'Road' }), ...dashes(0, -10, 10),
+        line(-4.6, 0, .15, 20), line(4.6, 0, .15, 20),
+        P('Block', [-6.5, .15, 0], [3, .3, 20], WALK, 'Concrete', { name: 'Sidewalk' }), P('Block', [6.5, .15, 0], [3, .3, 20], WALK, 'Concrete', { name: 'Sidewalk' }),
+        P('Block', [-5.05, .16, 0], [.1, .32, 20], CURB, 'Concrete', { name: 'Curb' }), P('Block', [5.05, .16, 0], [.1, .32, 20], CURB, 'Concrete', { name: 'Curb' })],
+      'Road only': () => [P('Block', [0, .05, 0], [10, .1, 20], ASPH, 'Concrete', { name: 'Road' }), ...dashes(0, -10, 10), line(-4.6, 0, .15, 20), line(4.6, 0, .15, 20)],
+      Sidewalk: () => [P('Block', [0, .15, 0], [3, .3, 20], WALK, 'Concrete', { name: 'Sidewalk' }), P('Block', [1.45, .16, 0], [.1, .32, 20], CURB, 'Concrete', { name: 'Curb' })],
+      Intersection: () => {
+        const o = [P('Block', [0, .05, 0], [16, .1, 16], ASPH, 'Concrete', { name: 'Road' })];
+        for (const [x, z] of [[-6.5, -6.5], [6.5, -6.5], [-6.5, 6.5], [6.5, 6.5]]) o.push(P('Block', [x, .15, z], [3, .3, 3], WALK, 'Concrete', { name: 'Sidewalk corner' }));
+        for (const s of [-1, 1]) {
+          for (let i = -4; i <= 4; i += 1) { if (i === 0) continue; o.push(line(i * .95, s * 6.3, .5, 2.2, '#f2f2f2'), line(s * 6.3, i * .95, 2.2, .5, '#f2f2f2')); }
+          o.push(line(s * 2.5, s * 4.9, 5, .3), line(-s * 4.9, s * 2.5, .3, 5));
+        }
+        return o;
+      },
+      Crosswalk: () => { const o = []; for (let i = -4; i <= 4; i++) o.push(line(i * 1.05, 0, .55, 3, '#f2f2f2')); return o; },
+      'Parking lot': () => { const o = [P('Block', [0, .05, 0], [20, .1, 14], ASPH, 'Concrete', { name: 'Parking lot' })];
+        for (const s of [-1, 1]) for (let i = 0; i <= 7; i++) o.push(line(-9 + i * 2.6, s * 4.5, .12, 5));
+        o.push(P('Block', [0, .1, 0], [19, .2, .3], CURB, 'Concrete', { name: 'Divider' })); return o; },
+      'Traffic light': () => [P('Cylinder', [0, 2.6, 0], [.2, 5.2, .2], POLE, 'Metal', { name: 'Pole' }), P('Block', [2, 5.05, 0], [4, .14, .14], POLE, 'Metal', { name: 'Arm' }),
+        P('Block', [3.6, 4.4, 0], [.5, 1.35, .45], '#1d1f22', 'Metal', { name: 'Signal box' }),
+        P('Cylinder', [3.6, 4.82, .24], [.3, .04, .3], '#ff2a2a', 'Neon', { name: 'Red light', rot: [PI / 2, 0, 0], ...NC }),
+        P('Cylinder', [3.6, 4.4, .24], [.3, .04, .3], '#5a4a1a', 'Plastic', { name: 'Yellow light', rot: [PI / 2, 0, 0], ...NC }),
+        P('Cylinder', [3.6, 3.98, .24], [.3, .04, .3], '#1f3d28', 'Plastic', { name: 'Green light', rot: [PI / 2, 0, 0], ...NC }),
+        P('Block', [0, 2.6, .14], [.28, .45, .14], '#1d1f22', 'Metal', { name: 'Walk signal' }), P('Block', [0, 2.6, .215], [.2, .3, .01], '#ff7a1a', 'Neon', { name: 'Walk light', ...NC }),
+        P('Block', [0, 1.1, .12], [.12, .18, .1], '#f2c230', 'Plastic', { name: 'Button box' })],
+      'Street light': () => [P('Cylinder', [0, 3.5, 0], [.18, 7, .18], POLE, 'Metal', { name: 'Pole' }), P('Block', [0, 6.95, .9], [.12, .12, 1.8], POLE, 'Metal', { name: 'Arm' }),
+        P('Block', [0, 6.85, 1.85], [.45, .15, .8], POLE, 'Metal', { name: 'Lamp' }), P('Block', [0, 6.76, 1.85], [.36, .03, .65], '#fff3c4', 'Neon', { name: 'Bulb', ...NC }),
+        P('Light', [0, 6.5, 1.85], [.5, .5, .5], '#ffe7b8', 'Neon', { bright: 1.6, range: 18 })],
+      'Stop sign': () => [P('Cylinder', [0, 1.2, 0], [.07, 2.4, .07], '#b8bcc2', 'Metal', { name: 'Pole' }), P('Sign', [0, 2.55, .06], [.8, .8, .04], '#c4281c', 'Smooth', { name: 'Stop sign', text: 'STOP', ...NC })],
+      'Street sign': () => [P('Cylinder', [0, 1.5, 0], [.07, 3, .07], '#b8bcc2', 'Metal', { name: 'Pole' }), P('Sign', [0, 3.05, 0], [1.6, .3, .04], '#2e7d4f', 'Smooth', { name: 'Street name', text: 'Main St', ...NC }),
+        P('Sign', [0, 2.7, 0], [1.6, .3, .04], '#2e7d4f', 'Smooth', { name: 'Street name', text: '1st Ave', rot: [0, PI / 2, 0], ...NC })],
+      'Fire hydrant': () => [P('Cylinder', [0, .35, 0], [.3, .7, .3], '#c4281c', 'Metal', { name: 'Hydrant' }), P('Ball', [0, .72, 0], [.32, .22, .32], '#c4281c', 'Metal', { name: 'Cap' }),
+        P('Cylinder', [.2, .45, 0], [.12, .14, .12], '#c4281c', 'Metal', { name: 'Nozzle', rot: [0, 0, PI / 2] }), P('Cylinder', [-.2, .45, 0], [.12, .14, .12], '#c4281c', 'Metal', { name: 'Nozzle', rot: [0, 0, PI / 2] })],
+      'Trash can': () => [P('Cylinder', [0, .5, 0], [.6, 1, .6], '#2e5e3e', 'Metal', { name: 'Can' }), P('Cylinder', [0, 1.03, 0], [.66, .06, .66], '#24482f', 'Metal', { name: 'Lid' })],
+      Mailbox: () => [P('Block', [0, .5, 0], [.08, 1, .08], '#2b2c2f', 'Metal', { name: 'Post' }), P('Block', [0, 1.2, 0], [.55, .5, .7], '#2b5fa8', 'Metal', { name: 'Mailbox' }),
+        P('Block', [0, 1.3, .36], [.3, .04, .02], '#1d1f22', 'Metal', { name: 'Slot', ...NC })],
+      'Parking meter': () => [P('Cylinder', [0, .6, 0], [.08, 1.2, .08], '#7d8288', 'Metal', { name: 'Post' }), P('Block', [0, 1.35, 0], [.25, .4, .18], '#7d8288', 'Metal', { name: 'Meter' }),
+        P('Block', [0, 1.42, .095], [.16, .12, .01], '#bfe3f2', 'Glass', { name: 'Display', ...NC })],
+      'Bus stop': () => [P('Block', [0, 2.6, 0], [4, .12, 1.8], '#d8d8d8', 'Metal', { name: 'Roof' }), P('Block', [0, 1.35, -.85], [4, 2.5, .05], '#bfe3f2', 'Glass', { name: 'Back glass' }),
+        P('Block', [-1.98, 1.35, 0], [.05, 2.5, 1.7], '#bfe3f2', 'Glass', { name: 'Side glass' }), ...[-1.95, 1.95].map(x => P('Block', [x, 1.3, -.85], [.1, 2.6, .1], '#7d8288', 'Metal', { name: 'Post' })),
+        P('Block', [0, .45, -.55], [3, .08, .45], '#7d8288', 'Metal', { name: 'Bench' }), P('Cylinder', [2.4, 1.4, .3], [.08, 2.8, .08], '#7d8288', 'Metal', { name: 'Sign pole' }),
+        P('Sign', [2.4, 2.75, .3], [.6, .6, .04], '#1f5fbf', 'Smooth', { name: 'Bus sign', text: 'BUS', ...NC })],
+      Planter: () => [P('Block', [0, .3, 0], [1.6, .6, 1.6], '#9b9890', 'Concrete', { name: 'Planter' }), P('Ball', [0, .95, 0], [1.4, 1, 1.4], '#3f8a3c', 'Grass', { name: 'Bush' })],
+      'Apartment building': () => {
+        const W = 14, D = 12, F = 5, FH = 3.2, H = F * FH, o = [P('Block', [0, H / 2, 0], [W, H, D], '#a65a43', 'Brick', { name: 'Building' }),
+          P('Block', [0, H + .4, 0], [W + .3, .8, D + .3], '#8c8478', 'Concrete', { name: 'Parapet' }), P('Block', [3, H + 1.1, -2], [2, 1.4, 1.5], '#b8bcc2', 'Metal', { name: 'AC unit' }),
+          P('Block', [0, 1.4, D / 2 + .03], [2, 2.6, .06], '#4a3426', 'Wood', { name: 'Front door', ...NC }), P('Block', [0, 2.9, D / 2 + .8], [3.2, .15, 1.6], '#2e4a62', 'Metal', { name: 'Awning' }),
+          P('Block', [0, .1, D / 2 + .8], [3.2, .2, 1.6], '#9b9890', 'Concrete', { name: 'Step' })];
+        o.push(...windows(o, 'x', D / 2, -W / 2 + .5, -1.8, F, 0, FH), ...windows(o, 'x', D / 2, 1.8, W / 2 - .5, F, 0, FH), ...windows(o, 'x', D / 2, -1.3, 1.3, F - 1, FH, FH),
+          ...windows(o, 'x', -D / 2, -W / 2 + .5, W / 2 - .5, F, 0, FH, 1.4, 1.5, '#9fb4c2', -1), ...windows(o, 'z', W / 2, -D / 2 + .5, D / 2 - .5, F, 0, FH), ...windows(o, 'z', -W / 2, -D / 2 + .5, D / 2 - .5, F, 0, FH, 1.4, 1.5, '#9fb4c2', -1));
+        return o;
+      },
+      'Office tower': () => {
+        const W = 16, H = 40, o = [P('Block', [0, H / 2, 0], [W, H, W], '#5f7f99', 'Smooth', { name: 'Tower' })];
+        for (let y = 4; y < H; y += 4) o.push(P('Block', [0, y, 0], [W + .2, .35, W + .2], '#d8dde3', 'Concrete', { name: 'Floor band', ...NC }));
+        o.push(P('Block', [0, H + .6, 0], [W - 4, 1.2, W - 4], '#8c8f94', 'Metal', { name: 'Roof machinery' }), P('Block', [0, 1.8, W / 2 + .05], [6, 3.4, .1], '#bfe3f2', 'Glass', { name: 'Lobby glass', ...NC }),
+          P('Block', [0, 3.75, W / 2 + 1], [7, .2, 2], '#d8dde3', 'Concrete', { name: 'Canopy' }), P('Sign', [0, 4.6, W / 2 + .1], [5, .7, .1], '#1d1f22', 'Smooth', { name: 'Sign', text: 'OFFICES', ...NC }));
+        return o;
+      },
+      Shop: () => {
+        const F = .2, o = [P('Block', [0, .1, 0], [10.4, .2, 8.4], '#9b9890', 'Concrete', { name: 'Floor' }),
+          ...wall('x', 4.1, -5.2, 5.2, [{ c: -2.6, w: 3.6, b: .7, t: 3, glass: true }, { c: 1.2, w: 1.4, b: F, t: 2.6 }, { c: 3.6, w: 1.8, b: .7, t: 3, glass: true }], '#d9cfc0', 'Brick', F, 4.2, .2, 'Front wall'),
+          ...wall('x', -4.1, -5.2, 5.2, [], '#d9cfc0', 'Brick', F, 4.2, .2, 'Back wall'), ...wall('z', -5.1, -4, 4, [], '#d9cfc0', 'Brick', F, 4.2, .2, 'Side wall'), ...wall('z', 5.1, -4, 4, [], '#d9cfc0', 'Brick', F, 4.2, .2, 'Side wall'),
+          P('Block', [0, 4.5, 0], [10.6, .2, 8.6], '#6b6f75', 'Concrete', { name: 'Roof' }), P('Block', [0, 3.5, 5], [10.4, .12, 1.6], '#c4281c', 'Fabric', { name: 'Awning', rot: [.25, 0, 0] }),
+          P('Sign', [0, 4, 4.25], [5, .8, .1], '#f2f2f2', 'Smooth', { name: 'Shop sign', text: 'SHOP', ...NC }),
+          P('Block', [-2.5, .7, -1], [3, 1, .8], '#6b4528', 'Wood', { name: 'Counter' }), P('Block', [-2.9, 1.3, -1], [.5, .2, .4], '#1d1f22', 'Plastic', { name: 'Register' }),
+          ...[-1.5, 1.5].map(x => P('Block', [x + 1.5, 1.1, -3.5], [2.2, 1.8, .6], '#d8d8d8', 'Metal', { name: 'Shelf' })), P('Block', [3.6, 1, 1], [.6, 1.6, 2.4], '#d8d8d8', 'Metal', { name: 'Shelf' }),
+          P('Light', [0, 3.8, 0], [.5, .5, .5], '#f4f7ff', 'Neon', { bright: 1.2, range: 10 })];
+        return o;
+      },
+      'Gas station': () => [P('Block', [0, .05, 0], [18, .1, 14], '#5b5d61', 'Concrete', { name: 'Forecourt' }),
+        ...[[-5, -3], [5, -3], [-5, 3], [5, 3]].map(([x, z]) => P('Block', [x, 2.6, z], [.4, 5.2, .4], '#d8d8d8', 'Metal', { name: 'Pillar' })),
+        P('Block', [0, 5.4, 0], [14, .6, 10], '#f2f2f2', 'Smooth', { name: 'Canopy' }), P('Block', [0, 5.4, 5.02], [14, .4, .05], '#c4281c', 'Neon', { name: 'Canopy stripe', ...NC }),
+        ...[-2.5, 2.5].flatMap(x => [P('Block', [x, .15, 0], [1.2, .3, 3], '#9b9890', 'Concrete', { name: 'Island' }), P('Block', [x, 1.05, 0], [.8, 1.5, .5], '#d8d8d8', 'Metal', { name: 'Pump' }), P('Block', [x, 1.4, .26], [.5, .35, .02], '#1d1f22', 'Glass', { name: 'Pump screen', ...NC })]),
+        P('Block', [0, 1.8, -6], [8, 3.6, 3.5], '#e6dfd2', 'Brick', { name: 'Kiosk' }), P('Block', [0, 1.6, -4.24], [3, 2, .04], '#bfe3f2', 'Glass', { name: 'Kiosk window', ...NC }),
+        P('Sign', [0, 3.2, -4.2], [3, .5, .08], '#c4281c', 'Smooth', { name: 'Sign', text: 'GAS', ...NC }),
+        P('Cylinder', [8, 3, 6], [.25, 6, .25], '#7d8288', 'Metal', { name: 'Price pole' }), P('Sign', [8, 6.2, 6], [1.8, 1.2, .2], '#1d1f22', 'Smooth', { name: 'Price sign', text: '3.99', ...NC })],
+      'Police station': () => {
+        const W = 18, D = 12, H = 7.5, o = [P('Block', [0, H / 2, 0], [W, H, D], '#c9cdd2', 'Concrete', { name: 'Building' }), P('Block', [0, H + .3, 0], [W + .3, .6, D + .3], '#4a5a6e', 'Concrete', { name: 'Roof edge' }),
+          P('Block', [0, 1.5, D / 2 + .05], [3.2, 2.8, .1], '#bfe3f2', 'Glass', { name: 'Glass doors', ...NC }), P('Block', [0, 3.2, D / 2 + 1.2], [5, .2, 2.4], '#4a5a6e', 'Metal', { name: 'Entrance roof' }),
+          P('Sign', [0, 5.6, D / 2 + .1], [7, 1, .1], '#1f3a6e', 'Smooth', { name: 'Sign', text: 'POLICE', ...NC }), P('Block', [3, 3.6, D / 2 + .3], [.5, .5, .5], '#2a6bff', 'Neon', { name: 'Blue lamp', ...NC }),
+          P('Block', [0, .15, D / 2 + 1.2], [5, .3, 2.4], '#9b9890', 'Concrete', { name: 'Step' }), P('Cylinder', [-7, 5, D / 2 + 2], [.12, 10, .12], '#b8bcc2', 'Metal', { name: 'Flag pole' }),
+          P('Block', [-6.2, 9.2, D / 2 + 2], [1.6, 1, .04], '#2e5ea8', 'Fabric', { name: 'Flag', ...NC })];
+        o.push(...windows(o, 'x', D / 2, -W / 2 + .5, -2.2, 2, 0, 3.4, 1.6, 1.4, '#7e98ad'), ...windows(o, 'x', D / 2, 2.2, W / 2 - .5, 2, 0, 3.4, 1.6, 1.4, '#7e98ad'));
+        return o;
+      },
+      'Fire station': () => {
+        const W = 16, D = 14, H = 8, o = [P('Block', [0, H / 2, 0], [W, H, D], '#a63c30', 'Brick', { name: 'Building' }), P('Block', [0, H + .3, 0], [W + .3, .6, D + .3], '#e6dfd2', 'Concrete', { name: 'Roof edge' }),
+          ...[-3.6, 3.6].map(x => P('Block', [x, 2.3, D / 2 + .05], [5.2, 4.4, .1], '#d8d8d8', 'Metal', { name: 'Garage door', ...NC })),
+          P('Sign', [0, 6, D / 2 + .1], [8, 1, .1], '#f2f2f2', 'Smooth', { name: 'Sign', text: 'FIRE STATION', ...NC }), P('Block', [0, .05, D / 2 + 4], [W, .1, 8], '#5b5d61', 'Concrete', { name: 'Driveway' })];
+        return o;
+      },
+      Hospital: () => {
+        const W = 24, D = 16, H = 13, o = [P('Block', [0, H / 2, 0], [W, H, D], '#eef0f2', 'Smooth', { name: 'Building' }), P('Block', [0, H + .3, 0], [W + .3, .6, D + .3], '#b8c4cc', 'Concrete', { name: 'Roof edge' }),
+          P('Block', [0, 1.6, D / 2 + .05], [4, 3, .1], '#bfe3f2', 'Glass', { name: 'Glass doors', ...NC }), P('Block', [0, 3.6, D / 2 + 2.5], [8, .3, 5], '#b8c4cc', 'Concrete', { name: 'Entrance canopy' }),
+          ...[-3.6, 3.6].map(x => P('Block', [x, 1.8, D / 2 + 4.8], [.3, 3.6, .3], '#b8c4cc', 'Concrete', { name: 'Post' })),
+          P('Sign', [0, 10.5, D / 2 + .1], [9, 1.3, .1], '#c4281c', 'Smooth', { name: 'Sign', text: 'HOSPITAL', ...NC }),
+          P('Block', [8, 10.5, D / 2 + .1], [1.8, .6, .08], '#c4281c', 'Neon', { name: 'Red cross', ...NC }), P('Block', [8, 10.5, D / 2 + .12], [.6, 1.8, .08], '#c4281c', 'Neon', { name: 'Red cross', ...NC })];
+        o.push(...windows(o, 'x', D / 2, -W / 2 + .5, -4.5, 3, 0, 4, 1.8, 1.6, '#8fb3c9'), ...windows(o, 'x', D / 2, 4.5, W / 2 - .5, 3, 0, 4, 1.8, 1.6, '#8fb3c9'));
+        return o;
+      },
+      Townhouse: () => [P('Block', [0, 3.5, 0], [6, 7, 10], '#c98f6b', 'Brick', { name: 'House' }), P('Wedge', [0, 8, -2.5], [6.3, 2, 5.2], '#4a4f57', 'Slate', { name: 'Roof', rot: [0, PI, 0] }),
+        P('Wedge', [0, 8, 2.5], [6.3, 2, 5.2], '#4a4f57', 'Slate', { name: 'Roof' }), P('Block', [-1.5, 1.3, 5.03], [1.1, 2.4, .06], '#2e4a62', 'Wood', { name: 'Front door', ...NC }),
+        P('Block', [-1.5, .15, 5.6], [1.6, .3, 1.2], '#9b9890', 'Concrete', { name: 'Step' }), P('Block', [1.3, 1.6, 5.03], [1.6, 1.4, .06], '#9fb4c2', 'Glass', { name: 'Window', ...NC }),
+        P('Block', [-1.3, 5, 5.03], [1.4, 1.4, .06], '#9fb4c2', 'Glass', { name: 'Window', ...NC }), P('Block', [1.3, 5, 5.03], [1.4, 1.4, .06], '#9fb4c2', 'Glass', { name: 'Window', ...NC })]
+    });
+  }
+  /* Courthouse: 36 x 40 m on a raised base, columns and steps in front, a lobby and a big courtroom (36 x 32 m, 8 m high).
+     Groups: Base, Portico, Walls, Lobby, Courtroom (Judge's bench, Witness stand, Jury box, Counsel tables, The bar, Gallery) and Roof (hide it to work inside). */
+  MODELS.Courthouse = () => {
+    const PI = Math.PI, F = .6, H = 8, STONE = '#d9d4c7', WALLC = '#e8e2d4', WOODC = '#6b4228', DARK = '#4a2c1a', NC = { collide: false };
+    const seat = (pos, ry = 0, c = '#3a2a1e', name = 'Chair') => G(name, [P('Block', [0, .45, 0], [.55, .08, .55], c, 'Wood', { name: 'Seat' }), P('Block', [0, .8, -.25], [.55, .65, .07], c, 'Wood', { name: 'Back' }),
+      ...[[-.24, -.24], [.24, -.24], [-.24, .24], [.24, .24]].map(([x, z]) => P('Block', [x, .21, z], [.05, .42, .05], c, 'Wood', { name: 'Leg' }))], [pos[0], pos[1], pos[2]], [0, ry, 0]);
+    const at = (pos, list) => list.map(p => ({ ...p, pos: [p.pos[0] + pos[0], p.pos[1] + pos[1], p.pos[2] + pos[2]] }));
+    const door = (c, w = 2.4) => ({ c, w, b: F, t: F + 3.4 }), tall = (c, w = 2.4) => ({ c, w, b: F + 1.6, t: F + 6.2, glass: true });
+    const base = G('Base', [
+      P('Block', [0, F / 2, .25], [37, F, 45.5], STONE, 'Marble', { name: 'Plinth' }),
+      P('Block', [0, .2, 23.55], [22, .4, 1.1], STONE, 'Marble', { name: 'Step' }), P('Block', [0, .1, 24.65], [22, .2, 1.1], STONE, 'Marble', { name: 'Step' }),
+      P('Block', [0, F + .005, 14], [35.4, .01, 7.4], '#efe9dc', 'Marble', { name: 'Lobby floor', ...NC }),
+      P('Block', [0, F + .005, -6], [35.4, .01, 31.4], '#7a2e2e', 'Fabric', { name: 'Courtroom carpet', ...NC })]);
+    const portico = G('Portico', [
+      ...[-12.5, -7.5, -2.5, 2.5, 7.5, 12.5].map(x => P('Cylinder', [x, F + H / 2, 20.8], [1.2, H, 1.2], STONE, 'Marble', { name: 'Column' })),
+      P('Block', [0, F + H + .6, 20.4], [28, 1.2, 4.4], STONE, 'Marble', { name: 'Beam' }),
+      P('Sign', [0, F + H + .6, 22.65], [16, 1, .1], STONE, 'Marble', { name: 'Name', text: 'COURTHOUSE', ...NC }),
+      P('Block', [0, F + H + 1.6, 20.2], [24, .8, 4], STONE, 'Marble', { name: 'Pediment' }), P('Block', [0, F + H + 2.4, 20], [15, .8, 3.6], STONE, 'Marble', { name: 'Pediment' }),
+      P('Block', [0, F + H + 3.2, 19.8], [6, .8, 3.2], STONE, 'Marble', { name: 'Pediment' })]);
+    const walls = G('Walls', [
+      ...wall('x', 18, -18.3, 18.3, [tall(-13), tall(-7), door(0, 3.2), tall(7), tall(13)], WALLC, 'Marble', F, H, .3, 'Front wall'),
+      ...wall('x', -22, -18.3, 18.3, [tall(-12), tall(12)], WALLC, 'Marble', F, H, .3, 'Back wall'),
+      ...wall('z', -18.15, -21.85, 17.85, [tall(-16), tall(-9), tall(-2), tall(5), tall(14)], WALLC, 'Marble', F, H, .3, 'Left wall'),
+      ...wall('z', 18.15, -21.85, 17.85, [tall(-16), tall(-9), tall(-2), tall(5), tall(14)], WALLC, 'Marble', F, H, .3, 'Right wall'),
+      ...wall('x', 10, -18, 18, [door(-5), door(5)], '#d8cdb8', 'Wood', F, H, .3, 'Courtroom wall'),
+      P('Sign', [0, F + 4.6, 10.17], [5, .7, .05], '#3a2a1e', 'Wood', { name: 'Courtroom sign', text: 'COURTROOM 1', ...NC })]);
+    const lobby = G('Lobby', [
+      P('Block', [-9, F + .55, 15.5], [4, 1.1, 1], WOODC, 'Wood', { name: 'Security desk' }), seat([-9, F, 14.7], PI, '#1d1f22', 'Guard chair'),
+      ...at([5, F, 15.6], [P('Block', [-.8, 1.1, 0], [.15, 2.2, .5], '#7d8288', 'Metal', { name: 'Scanner side' }), P('Block', [.8, 1.1, 0], [.15, 2.2, .5], '#7d8288', 'Metal', { name: 'Scanner side' }), P('Block', [0, 2.25, 0], [1.75, .15, .5], '#7d8288', 'Metal', { name: 'Scanner top' })]).map(p => ({ ...p, name: p.name })),
+      ...[-15, -12, 12, 15].map(x => P('Block', [x, F + .45, 11], [2.4, .12, .6], WOODC, 'Wood', { name: 'Bench', collide: true })),
+      ...[-16.5, 16.5].map(x => model('Potted plant', [x, F, 16.8])),
+      P('Light', [-8, F + 7, 14], [.5, .5, .5], '#fff1d6', 'Neon', { bright: 1.4, range: 16 }), P('Light', [8, F + 7, 14], [.5, .5, .5], '#fff1d6', 'Neon', { bright: 1.4, range: 16 })]);
+    const judge = G("Judge's bench", [
+      P('Block', [0, F + .5, -18.6], [11, 1, 5], DARK, 'Wood', { name: 'Platform' }),
+      P('Block', [0, F + 1.65, -16.6], [9, 1.3, .8], WOODC, 'Wood', { name: 'Bench front' }), P('Block', [0, F + 2.34, -17], [9.4, .08, 1.6], DARK, 'Wood', { name: 'Bench top' }),
+      P('Block', [0, F + 1.6, -19.2], [.9, .14, .9], '#3a1e14', 'Fabric', { name: "Judge's seat" }), P('Block', [0, F + 2.6, -19.65], [.9, 1.9, .16], '#3a1e14', 'Fabric', { name: "Judge's chair back" }),
+      P('Block', [-.6, F + 2.42, -17.1], [.35, .08, .25], '#2b1810', 'Wood', { name: 'Gavel block' }), P('Cylinder', [-.6, F + 2.5, -17.1], [.08, .3, .08], '#5b3a24', 'Wood', { name: 'Gavel', rot: [0, 0, PI / 2] }),
+      P('Block', [6.2, F + .25, -17.6], [1.4, .5, 1.6], DARK, 'Wood', { name: 'Step' }),
+      P('Cylinder', [0, F + 5.4, -21.8], [3.4, .1, 3.4], '#c9a54a', 'Metal', { name: 'Court seal', rot: [PI / 2, 0, 0], ...NC }),
+      P('Sign', [0, F + 7.2, -21.8], [9, .7, .05], DARK, 'Wood', { name: 'Motto', text: 'EQUAL JUSTICE UNDER LAW', ...NC }),
+      ...[-6.5, 6.5].flatMap((x, i) => [P('Cylinder', [x, F + 1.8, -21], [.08, 3.6, .08], '#c9a54a', 'Metal', { name: 'Flag pole' }),
+        P('Block', [x + .55, F + 3, -21], [1, 1.3, .04], i ? '#2e5ea8' : '#b8352b', 'Fabric', { name: 'Flag', ...NC })])]);
+    const staff = G('Clerk and reporter', [
+      P('Block', [-7, F + .55, -15.2], [3.4, 1.1, 1], WOODC, 'Wood', { name: 'Clerk desk' }), seat([-7, F, -16.2], 0, '#3a2a1e', "Clerk's chair"),
+      P('Block', [-7.6, F + 1.25, -15.3], [.5, .3, .35], '#1d1f22', 'Plastic', { name: 'Computer' }),
+      P('Block', [-3.4, F + .4, -13.6], [1.2, .8, .7], WOODC, 'Wood', { name: "Reporter's desk" }), seat([-3.4, F, -14.4], 0, '#3a2a1e', "Reporter's chair")]);
+    const witness = G('Witness stand', [
+      P('Block', [6.6, F + .3, -14.4], [2.6, .6, 2.6], DARK, 'Wood', { name: 'Platform' }),
+      P('Block', [6.6, F + 1.05, -13.15], [2.6, .9, .12], WOODC, 'Wood', { name: 'Front rail' }), P('Block', [5.35, F + 1.05, -14.4], [.12, .9, 2.6], WOODC, 'Wood', { name: 'Side rail' }),
+      seat([6.6, F + .6, -14.8], 0, '#3a2a1e', "Witness chair"), P('Cylinder', [6.2, F + 1.65, -13.2], [.04, .5, .04], '#1d1f22', 'Metal', { name: 'Microphone', rot: [.4, 0, 0], ...NC })]);
+    const jury = [];
+    for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) jury.push(seat([11.6 + r * 1.9, F + .25 + r * .45, -13.6 + i * 1.55], -PI / 2, '#5a3a24', `Juror ${r * 6 + i + 1}`));
+    const juryBox = G('Jury box', [P('Block', [12.6, F + .12, -9.7], [4.4, .25, 10.4], DARK, 'Wood', { name: 'Lower tier' }), P('Block', [13.6, F + .35, -9.7], [2.4, .7, 10.4], DARK, 'Wood', { name: 'Upper tier' }),
+      P('Block', [10.35, F + .6, -9.7], [.15, 1.2, 10.4], WOODC, 'Wood', { name: 'Jury rail' }), P('Block', [12.6, F + .6, -4.5], [4.4, 1.2, .15], WOODC, 'Wood', { name: 'Jury rail' }), ...jury]);
+    const table = (x, name) => G(name, [P('Block', [0, .76, 0], [4.2, .08, 1.6], WOODC, 'Wood', { name: 'Table top' }), P('Block', [0, .37, -.7], [4, .74, .08], DARK, 'Wood', { name: 'Front panel' }),
+      ...[-1.9, 1.9].map(sx => P('Block', [sx, .37, 0], [.1, .74, 1.4], DARK, 'Wood', { name: 'Leg' })), ...[-1.3, 0, 1.3].map(sx => seat([sx, 0, .85], PI, '#2b2b2b', 'Chair')),
+      P('Block', [-.8, .82, -.1], [.6, .04, .45], '#f2f2f2', 'Plastic', { name: 'Papers', ...NC })], [x, F, -8]);
+    const counsel = G('Counsel tables', [table(-6, 'Prosecution table'), table(3, 'Defense table'), P('Block', [-1.5, F + .6, -10.6], [.8, 1.2, .6], WOODC, 'Wood', { name: 'Lectern' })]);
+    const bar = G('The bar', [P('Block', [-9.4, F + .55, -3.4], [17.2, 1.1, .15], WOODC, 'Wood', { name: 'Rail' }), P('Block', [9.4, F + .55, -3.4], [17.2, 1.1, .15], WOODC, 'Wood', { name: 'Rail' }),
+      G('Bar gate', [P('Block', [.8, .5, 0], [1.6, 1, .1], WOODC, 'Wood', { name: 'Gate' })], [-.8, F, -3.4])]);
+    const pews = [];
+    for (let r = 0; r < 7; r++) for (const x of [-9.6, 9.6]) { const z = -1 + r * 1.55; pews.push(G(`Pew ${r + 1}`, [P('Block', [0, .45, 0], [14.6, .1, .55], WOODC, 'Wood', { name: 'Seat' }), P('Block', [0, .85, .3], [14.6, .8, .1], WOODC, 'Wood', { name: 'Back' }),
+      P('Block', [-7.25, .45, 0], [.1, .9, .6], DARK, 'Wood', { name: 'End' }), P('Block', [7.25, .45, 0], [.1, .9, .6], DARK, 'Wood', { name: 'End' })], [x, F, z])); }
+    const lights = [-15, -5, 5].flatMap(z => [-9, 9].map(x => G('Chandelier', [P('Cylinder', [0, F + 7.4, 0], [.06, 1.2, .06], '#2b2b2b', 'Metal', { name: 'Chain', ...NC }), P('Cylinder', [0, F + 6.7, 0], [1.2, .3, 1.2], '#c9a54a', 'Metal', { name: 'Lamp', ...NC }),
+      P('Light', [0, F + 6.4, 0], [.5, .5, .5], '#fff1d6', 'Neon', { bright: 1.6, range: 20 })], [x, 0, z])));
+    const courtroom = G('Courtroom', [judge, staff, witness, juryBox, counsel, bar, G('Gallery', pews), ...lights]);
+    const roof = G('Roof', [P('Block', [0, F + H + .1, -2], [36.6, .2, 40.6], '#f3eee3', 'Plastic', { name: 'Ceiling' }), P('Block', [0, F + H + .5, -2], [37, .6, 41], '#8c8478', 'Concrete', { name: 'Roof' })]);
+    return [base, portico, walls, lobby, courtroom, roof];
+  };
+  const MODEL_GROUPS = { Nature: ['Tree', 'Pine tree', 'Bush', 'Rock', 'Flowers'], Buildings: ['Furnished house', 'House', 'Tower', 'Stairs', 'Bridge', 'Fence', 'Road', 'Pool'], Furniture: ['Bench', 'Table', 'Chair', 'Lamp post', 'Car'], Vehicles: ['Police car'], Roads: ['Street', 'Intersection', 'Road only', 'Sidewalk', 'Crosswalk', 'Parking lot'], 'Street items': ['Traffic light', 'Street light', 'Stop sign', 'Street sign', 'Bus stop', 'Fire hydrant', 'Trash can', 'Mailbox', 'Parking meter', 'Planter'], 'City buildings': ['Courthouse', 'Apartment building', 'Office tower', 'Shop', 'Townhouse', 'Police station', 'Fire station', 'Hospital', 'Gas station'], Interior: ['Sofa', 'Armchair', 'Coffee table', 'Rug', 'Floor lamp', 'TV', 'Bookshelf', 'Potted plant', 'Painting', 'Kitchen counter', 'Wall cabinet', 'Stove', 'Kitchen sink', 'Fridge', 'Dining table', 'Bed', 'Nightstand', 'Wardrobe', 'Bathtub', 'Toilet', 'Bathroom sink', 'Open door'], Obby: ['Platform', 'Kill brick', 'Jump pad', 'Speed pad', 'Checkpoint', 'Finish', 'Spinner'] };
   const model = (name, pos = [0, 0, 0], rot = [0, 0, 0]) => G(name, MODELS[name](), pos, rot);
 
   const base = (mat = 'Grid', color = '#8f8f8f', size = 200) => P('Block', [0, -.5, 0], [size, 1, size], color, mat, { name: 'Baseplate', locked: true });
@@ -426,6 +621,27 @@
     'Furnished house': { d: 'A house with a living room, kitchen, bedroom and bathroom.', make: () => ({ title: 'Furnished house', world: { sky: 'Day', time: 15, fog: .1 }, parts: [
       base('Grass', '#5d9b46', 120), spawn([-3, .2, 10]), model('Furnished house', [0, 0, 0]),
       P('Block', [-3, .03, 9], [2, .06, 4], '#c8b89a', 'Cobblestone', { name: 'Path', collide: false }), model('Tree', [-12, 0, 8]), model('Tree', [11, 0, 9]), model('Bush', [2, 0, 8]), model('Bush', [-8, 0, 8]), model('Fence', [8, 0, 10]) ] }) },
+    City: { d: 'Streets with traffic lights, a courthouse with a big courtroom, apartments, shops, a hospital, police and fire stations, houses and parked cars.', make: () => {
+      const PI = Math.PI, K = root.CharacterKit, officer = K && (K.PRESETS.find(x => x.label === 'Officer') || {}).s;
+      const ns = z => model('Street', [0, 0, z]), ew = x => model('Street', [x, 0, 0], [0, PI / 2, 0]);
+      const car = (pos, ry, color, name = 'Car') => ({ ...P('Vehicle', pos, [2.2, 1.5, 4.4], color, 'Smooth', { name, rot: [0, ry, 0] }), kind: 'Car', top: 28 });
+      const cop = (pos, ry) => ({ ...P('NPC', pos, [.8, 1.8, .8], '#a3a2a5', 'Plastic', { name: 'Cop', rot: [0, ry, 0] }), role: 'Friendly', health: 100, weapon: 'Pistol', skill: 'Normal', lines: ['Move along, citizen.'], char: officer || undefined });
+      const parts = [base('Grass', '#5d9b46', 160), spawn([-12, .2, 32]),
+        model('Intersection', [0, 0, 0]), ns(-18), ns(-38), ns(18), ns(38), ew(-18), ew(-38), ew(18), ew(38),
+        model('Traffic light', [-6.5, .3, 6.5]), model('Traffic light', [6.5, .3, -6.5], [0, PI, 0]), model('Traffic light', [6.5, .3, 6.5], [0, PI / 2, 0]), model('Traffic light', [-6.5, .3, -6.5], [0, -PI / 2, 0]),
+        ...[-22, -40, 22, 40].flatMap(v => [model('Street light', [7.6, .3, v], [0, -PI / 2, 0]), model('Street light', [v, .3, 7.6], [0, PI, 0])]),
+        model('Courthouse', [31, 0, -34]), model('Apartment building', [-20, 0, -17]), model('Shop', [-37, 0, -13.2]), model('Office tower', [-31, 0, -42]),
+        model('Police station', [-21, 0, 17], [0, PI, 0]), model('Gas station', [-40, 0, 18], [0, PI, 0]), model('Hospital', [25, 0, 19], [0, PI, 0]), model('Fire station', [40, 0, 42], [0, PI, 0]),
+        ...[30, 37, 44].map(z => model('Townhouse', [15, 0, z], [0, -PI / 2, 0])), ...[-24, -32, -40].map(z => model('Townhouse', [-15, 0, z], [0, PI / 2, 0])),
+        model('Bus stop', [-7.4, .3, 26], [0, PI / 2, 0]), model('Stop sign', [7.4, .3, 46], [0, -PI / 2, 0]), model('Street sign', [-7.6, .3, 7.6]),
+        ...[[7.3, -13], [-7.3, 33], [-13, -7.3], [24, 7.3]].map(([x, z]) => model('Fire hydrant', [x, .3, z])),
+        ...[[-7.5, -12], [7.5, 13], [-26, 7.5], [33, -7.5]].map(([x, z]) => model('Trash can', [x, .3, z])),
+        model('Mailbox', [-7.5, .3, 16]), ...[-30, -36].map(x => model('Parking meter', [x, .3, -5.4])),
+        ...[[-7.6, -30], [7.6, 30], [-30, -7.6], [30, 7.6], [-44, 7.6], [44, -7.6]].map(([x, z]) => model('Tree', [x, .3, z])),
+        car([3, .1, 30], PI, '#d9411e'), car([-3, .1, -28], 0, '#2e86c1'), car([30, .1, 3], -PI / 2, '#f2c230'), car([-34, .1, -3], PI / 2, '#34c759'),
+        model('Police car', [-24, .1, 2.6], [0, PI / 2, 0]), cop([-17, 0, 9.6], PI), cop([24, 0, -8.7], 0)];
+      return { title: 'My city', world: { sky: 'Day', time: 15, fog: .08 }, parts };
+    } },
     'Empty sky': { d: 'Nothing but a small platform. Build anywhere.', make: () => ({ title: 'Sky island', world: { sky: 'Day', time: 9, fog: 0 }, parts: [P('Block', [0, -.5, 0], [8, 1, 8], '#8f8f8f', 'Grid', { name: 'Platform' }), spawn()] }) },
   };
 

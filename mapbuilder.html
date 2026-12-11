@@ -114,6 +114,7 @@ body{overflow:auto}
 .left,.right{border:0;border-top:1px solid var(--line);max-height:none}
 }
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+.temps .pick{outline:2px solid var(--acc);outline-offset:1px}
 ul.mymodels{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px}ul.mymodels li{display:flex;gap:4px}ul.mymodels .ic{border:1px solid var(--line);border-radius:3px;background:none;color:var(--soft);font-size:12px;padding:0 8px;cursor:pointer}ul.mymodels .b{flex:1;justify-content:flex-start;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .poses{display:flex;flex-wrap:wrap;gap:4px}.poses .b{min-height:30px;font-size:13px;padding:0 9px}
 </style>
@@ -125,7 +126,8 @@ ul.mymodels{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px}ul.mym
     <a href="animator.html">Animator</a>
     <a href="cutscene.html">Storyboard</a>
     <a href="community.html">Community</a>
-    <b>Map Builder</b>
+    <a href="mapbuilder.html?city" id="cityLink">City Maker</a>
+    <b id="pageName">Map Builder</b>
     <input id="title" aria-label="Map name" maxlength="60">
     <button class="b" id="fileBtn">File</button>
     <button class="b" id="pub">Publish</button>
@@ -134,7 +136,7 @@ ul.mymodels{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px}ul.mym
   <div class="tools" role="toolbar" aria-label="Tools">
     <button class="b" data-tool="select" title="Click parts to pick them (1)">Select<kbd>1</kbd></button>
     <button class="b" data-tool="move" title="Arrows move the selection (2)">Move<kbd>2</kbd></button>
-    <button class="b" data-tool="scale" title="Handles change the size (3)">Resize<kbd>3</kbd></button>
+    <button class="b" data-tool="scale" title="Drag a handle to stretch that side (3). Hold Ctrl for both sides.">Resize<kbd>3</kbd></button>
     <button class="b" data-tool="rotate" title="Rings turn the selection (4)">Rotate<kbd>4</kbd></button>
     <span class="sep"></span>
     <label>Snap <select id="snap" aria-label="Move snap"><option value="0">Off</option><option value=".25">0.25 m</option><option value=".5" selected>0.5 m</option><option value="1">1 m</option><option value="2">2 m</option></select></label>
@@ -293,11 +295,16 @@ function syncGizmo(){
   tc.setMode(tool==='move'?'translate':tool==='rotate'?'rotate':'scale');tc.setSpace(space==='local'||tool==='scale'?'local':'world');
   tc.setTranslationSnap(snap||null);tc.setRotationSnap(rsnap||null);
 }
-let held=[],sizeStart=null;
+/* resizing grows the side you drag; the opposite face stays put. Hold Ctrl to grow both sides evenly */
+let held=[],sizeStart=null,sizeSide=null,sizePos=null,ctrlHeld=false;
+addEventListener('keydown',e=>{if(e.key==='Control')ctrlHeld=true});addEventListener('keyup',e=>{if(e.key==='Control')ctrlHeld=false});addEventListener('blur',()=>ctrlHeld=false);
 tc.addEventListener('dragging-changed',e=>{
   if(e.value){
     if(tc.object===pivot){held=sel.map(o=>({o,parent:o.parent,i:o.parent.children.indexOf(o)}));for(const h of held)pivot.attach(h.o)}
-    if(tool==='scale'&&sel.length===1)sizeStart=[...partOf(sel[0]).size];
+    if(tool==='scale'&&sel.length===1){const o=sel[0];sizeStart=[...partOf(o).size];sizePos=o.position.clone();
+      /* which end of each axis was grabbed, in the part's own directions */
+      const l=tc.pointStart.clone().applyQuaternion(o.getWorldQuaternion(new T.Quaternion()).invert()),ax=tc.axis||'';
+      sizeSide=ax==='XYZ'?[0,0,0]:['X','Y','Z'].map((a,i)=>ax.includes(a)?Math.sign(l.getComponent(i))||1:0)}
   }else{
     if(held.length){for(const h of held){h.parent.attach(h.o);const c=h.parent.children;c.splice(c.indexOf(h.o),1);c.splice(h.i,0,h.o)}held=[];pivot.position.copy(selCenter());pivot.rotation.set(0,0,0)}
     if(sizeStart){const o=sel[0];sizeStart=null;replace(o,kit.buildPart(serial(o),{editor:true}))}
@@ -309,6 +316,7 @@ tc.addEventListener('objectChange',()=>{
     const o=sel[0],p=partOf(o),st=snap||.05;
     p.size=sizeStart.map((s,i)=>Math.max(.05,Math.round(s*Math.abs(o.scale.getComponent(i))/st)*st)).map(v=>+v.toFixed(3));
     o.scale.set(1,1,1);o.geometry=kit.geometry(p.shape==='Asset'?'Block':p.shape,p.size,MK.MATS[p.mat].tile||2);
+    if(sizeSide&&sizePos){const off=V(...p.size.map((v,i)=>ctrlHeld?0:sizeSide[i]*(v-sizeStart[i])/2)).applyQuaternion(o.quaternion);o.position.copy(sizePos).add(off)}
     if(p.shape==='Asset'){const f=o.children.find(c=>c.userData.model);if(f)kit.template(p.asset).then(tp=>f.scale.set(...p.size.map((v,i)=>v/tp.size[i]))).catch(()=>{})}
     for(const b of selBoxes)if(b.parent===o){o.geometry.boundingBox.getSize(b.scale).multiplyScalar(1.02);o.geometry.boundingBox.getCenter(b.position)}
   }
@@ -434,14 +442,19 @@ function paintThumbs(){const imgs=[...$('lpane').querySelectorAll('img[data-th]:
 
 /* ---------- left panel ---------- */
 let query='';
+/* City Maker: the Map Builder opened with ?city puts the city pieces first and starts from the City template */
+const CITY=new URLSearchParams(location.search).has('city'),CITY_GROUPS=['City buildings','Roads','Street items'];
 function insertHTML(){
   const q=query.toLowerCase(),ok=n=>!q||n.toLowerCase().includes(q);
   const shapes=MK.SHAPES.filter(s=>ok(MK.SHAPE_NAMES[s]));
   let h=`<input type="text" id="search" placeholder="Search parts and models" value="${esc(query)}" aria-label="Search parts and models">`;
   {const mine=myModels().filter(m=>ok(m.name));if(!q||mine.length)h+=`<h3>My models</h3><div class="acts"><label class="b">Import model (.glb)<input type="file" id="glbIn" accept=".glb,model/gltf-binary" hidden></label></div>${mine.length?`<ul class="mymodels">${mine.map(m=>`<li><button class="b" data-asset="${m.id}" title="Add ${esc(m.name)}">${esc(m.name)}</button><button class="ic" data-rmasset="${m.id}" aria-label="Remove ${esc(m.name)} from My models">Remove</button></li>`).join('')}</ul>`:''}`}
+  /* (city groups go first in City Maker) */
+  const groupHTML=(g,list)=>{let h='';const l=list.filter(ok);if(l.length)h+=`<h3>${g}</h3><div class="grid">${l.map(n=>`<button data-model="${esc(n)}" title="Add a ${esc(n.toLowerCase())}"><img alt="" data-th="model:${esc(n)}"><span>${esc(n)}</span></button>`).join('')}</div>`;return h};
+  if(CITY)h+=CITY_GROUPS.map(n=>groupHTML(n,MK.MODEL_GROUPS[n])).join('');
   if(shapes.length)h+=`<h3>Parts</h3><div class="grid">${shapes.map(s=>`<button data-shape="${s}" title="Add a ${esc(MK.SHAPE_NAMES[s].toLowerCase())}"><img alt="" data-th="shape:${s}"><span>${esc(MK.SHAPE_NAMES[s])}</span></button>`).join('')}</div>`;
   {const l=Object.keys(GAME_ITEMS).filter(n=>ok(GAME_LABEL[n]));if(l.length)h+=`<h3>Game</h3><div class="grid">${l.map(n=>`<button data-game="${n}" title="Add a ${esc(GAME_LABEL[n].toLowerCase())}"><img alt="" data-th="game:${n}"><span>${esc(GAME_LABEL[n])}</span></button>`).join('')}</div>`}
-  for(const[g,list]of Object.entries(MK.MODEL_GROUPS)){const l=list.filter(ok);if(l.length)h+=`<h3>${g}</h3><div class="grid">${l.map(n=>`<button data-model="${esc(n)}" title="Add a ${esc(n.toLowerCase())}"><img alt="" data-th="model:${esc(n)}"><span>${esc(n)}</span></button>`).join('')}</div>`}
+  {const gs=Object.entries(MK.MODEL_GROUPS);h+=gs.filter(([g])=>!CITY||!CITY_GROUPS.includes(g)).map(([g,l])=>groupHTML(g,l)).join('')}
   h+=`<p class="note">New things appear where you're looking. Models are groups of parts: select one and press Ungroup to change its pieces.</p>`;
   return h;
 }
@@ -724,7 +737,7 @@ $('helpOk').onclick=()=>{$('help').classList.remove('on');store('mapHelpDone','1
 $('title').oninput=e=>{title=e.target.value.slice(0,60)};$('title').onchange=()=>{title=title.trim()||'My map';commit()};
 function hintNow(){
   const what=sel.length===1?partOf(sel[0]).name+(isG(sel[0])?' (click it again to pick a piece inside)':''):sel.length?`${sel.length} things`:'';
-  const t={select:'Click to select. Drag a part to slide it.',move:'Drag the arrows to move, or drag the part itself.',scale:canScale()?'Drag the handles to change the size.':'Resize works on one part at a time (not models).',rotate:'Drag the rings to turn it. R turns 90°, T tips it over.'}[tool];
+  const t={select:'Click to select. Drag a part to slide it.',move:'Drag the arrows to move, or drag the part itself.',scale:canScale()?'Drag a handle to stretch that side; the other side stays put. Hold Ctrl to stretch both sides.':'Resize works on one part at a time (not models).',rotate:'Drag the rings to turn it. R turns 90°, T tips it over.'}[tool];
   $('hint').textContent=(what?what+' · ':'')+(sel.length?t:'Insert something from the left, or click a part. Right-drag to look, W A S D to fly.');
 }
 
@@ -891,7 +904,11 @@ if(read('mapBuilderBig'))MK.Store.get('mapBuilderMap').then(m=>{if(!m)return;try
 if(!startMap)lookAt(V(0,0,0),30);
 setTool('move');renderLeft();renderRight();
 if(!read('mapHelpDone'))$('help').classList.add('on');
-if(!startMap&&!read('mapBuilderBig')&&!new URLSearchParams(location.search).get('work'))openFiles();
+if(!CITY&&!startMap&&!read('mapBuilderBig')&&!new URLSearchParams(location.search).get('work'))openFiles();
+if(CITY){$('pageName').textContent='City Maker';$('cityLink').hidden=true;document.title='City Maker';ltab='Insert';renderLeft();
+  /* an empty map becomes the ready-made city; a map you've built stays, and File offers the City template */
+  if(!read('mapBuilderBig')&&countParts()<=4){useMap(MK.TEMPLATES.City.make(),'City Maker: a ready-made city. Change anything, and add roads and buildings from Insert.');lookAt(V(0,0,0),95)}
+  else{openFiles();const t=document.querySelector('[data-temp="City"]');if(t)t.classList.add('pick');toast('To start a city, pick "City" under Start a new map. Or add city pieces to your map from Insert.')}}
 }
 }
 </script>
